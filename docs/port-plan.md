@@ -1,0 +1,147 @@
+# Port plan
+
+Each phase is sized for one agent. Read `CLAUDE.md` first, then the documents the phase names.
+
+```
+0 scaffold ─► 1 model ─┬─► 2 storage ──────────────────────┐
+                       └─► 3 shell and widgets ─► 4 parts and machines ─► 5 recipes ─► 6 facilities ─┬─► 8 Windows
+                                               └► 7 statistics ─────────────────────────────────────┘
+```
+
+Phases 2 and 3 can run side by side, and so can 7 and any of 4 to 6. Whichever of 2 and 3 finishes second connects the saver to `App::edit`, shows its errors, and tests that a value still being typed is saved on quit. Pages 4 to 6 are in order because each reuses the last one's rows and widgets.
+
+## For every phase
+
+- `cargo test` and `cargo clippy --all-targets` pass with no warnings.
+- Everything runs on macOS, not only in tests. For UI, open the app and use it as well.
+- For UI: render the scenes at 1180 × 860 and 430 × 1040, **look at the images**, and compare them with `docs/behaviour.md` and `docs/reference/`.
+- Test behaviour by driving the headless runtime, not only by checking images.
+- If you learn something the documents don't say, or find them wrong, fix the document in the same change.
+- When you finish, mark the phase below and note anything the next agent needs. Don't start the next phase.
+- Leave commits to the user unless asked.
+
+## Phases
+
+### 0. Scaffold: not started
+
+Read: `rune.md`.
+
+- Dependencies and the Rust version pin from `rune.md`. Keep `Cargo.lock` under version control.
+- Copy these from `../akycha/wwwroot` to `assets/`: `Facilities`, `Recipes`, `Parts`, `Machines`, `Statistics`, `Icon_Cross`, `ResIcon_Power`, `ResIcon_Transport`, `FICSIT_Coupon`, `Production_amplifier` and `favicon`, all `.png`. Embed them in the binary with `include_bytes!`.
+- A window with the page background, and one scene.
+
+Done when: the window opens, and `--snap` writes a PNG.
+
+### 1. Model: not started
+
+Read: `behaviour.md` (all but the look), `architecture.md` (model).
+
+- Everything in `src/model/`, and `fixtures.rs`.
+- The main fixture is the plan drawn in the reference images. Use the names exactly. The first recipe for each part is the one the facilities use, and the second makes it an alternate, so that `<` and `>` appear where the images show them.
+
+| Recipe | Machine | In per minute | Out per minute |
+| --- | --- | --- | --- |
+| Iron Ore | Miner, 5 MW | | 60 Iron Ore |
+| Iron Ingot | Smelter, 4 MW | 30 Iron Ore | 30 Iron Ingot |
+| Iron Plate | Constructor, 4 MW | 30 Iron Ingot | 20 Iron Plate |
+| Iron Rod | Constructor | 15 Iron Ingot | 15 Iron Rod |
+| Screws | Constructor | 10 Iron Rod | 40 Screws |
+| Cast Screws | Constructor | 12.5 Iron Ingot | 50 Screws |
+| Reinforced Iron Plate | Assembler, 15 MW | 30 Iron Plate, 60 Screws | 5 Reinforced Iron Plate |
+| Bolted Iron Plate | Assembler | 90 Iron Plate, 250 Screws | 15 Reinforced Iron Plate |
+| Modular Frame | Assembler | 3 Reinforced Iron Plate, 12 Iron Rod | 2 Modular Frame |
+| Bolted Frame | Assembler | 7.5 Reinforced Iron Plate, 140 Screws | 5 Modular Frame |
+
+| Facility | Category | Runs | Sends | Expect |
+| --- | --- | --- | --- | --- |
+| Iron Mine | Raw materials | 3.25 Iron Ore | 195 Iron Ore to Smelter | Balanced, 15.8 MW |
+| Smelter | Raw materials | 6.5 Iron Ingot | 90 Iron Ingot to Plate Mill, 105 to Rod Mill | Balanced, 25.6 MW |
+| Plate Mill | Basic parts | 3 Iron Plate | 60 Iron Plate to Frame Works | Balanced, 12.0 MW |
+| Rod Mill | Basic parts | 7 Iron Rod | 105 Iron Rod to Frame Works | Balanced, 28.0 MW |
+| Frame Works | Assembly | 5 Modular Frame, 3 Reinforced Iron Plate, 4.5 Screws | 8 Modular Frame to Depot | 30 Iron Plate missing, 2 Modular Frame excess, 8 Assemblers, 5 Constructors, 137.6 MW |
+| Depot | Storage | | | 8 Modular Frame excess, no power |
+
+  Frame Works has the note "grid B4, by the lake". Plurals add an "s".
+- Add separate fixtures for a generator, an amplified process, alternates of one recipe, a byproduct, special outputs, and a facility with half-filled rows.
+
+Done when: tests cover every facility in that table, every row of the power table, every rule listed under Edits, the exact `Changes` from every kind of edit, sorting and grouping, icon selection for rows, and balanced fractional rates that must not be reported as missing.
+
+### 2. Storage: not started
+
+Read: `architecture.md` (storage, edits), `docs/reference/schema.sql`, `docs/reference/storage.rs`.
+
+- Everything in `src/store.rs`, with a copy of `docs/reference/schema.sql` in `src/` as the first migration. Leave the original for the spike.
+- Loading at startup, the saver, the single-copy check, and flushing on quit, wired into `main.rs` and `app.rs` as far as those exist.
+- The spike handles one table and unwraps every error. Take the approach from it, not the code.
+
+Done when tests cover:
+
+- a round trip of a plan using every column, including icons and empty references
+- saving after every kind of edit, then loading and getting the same plan back
+- a missing file, a damaged file and a newer version (both refused and left untouched)
+- a burst of edits producing one save, and an edit just before quitting being kept
+- a failed save being reported, then succeeding on the next try
+
+### 3. Shell and widgets: not started
+
+Read: `rune.md`, `behaviour.md` (look, controls), `architecture.md` (app state, desktop now), `docs/reference/facilities_mock.rs`, `docs/reference/shared_draft.rs` and both images.
+
+- `app.rs`, `theme.rs`, `layout.rs`, `field.rs`, `widgets.rs`, back and forward, and window placement.
+- The save error bar and the message for a plan that won't load, each with a scene.
+- A scene showing every widget in every state.
+- Take the styling from `facilities_mock.rs`, not its structure: it is hard-coded and draws symbols as text.
+
+Done when: tabs switch and deselect, both layouts work, and tests cover back and forward, the draft (Tab, clicking away, Enter, Escape, bad number, changing selection mid-edit), the dropdown, and the delete prompt.
+
+### 4. Parts and Machines: not started
+
+Read: `rune.md`, `behaviour.md` (list and detail pages, controls, part, machine).
+
+The two simplest pages, and the first use of the list, rows, collapsing groups and image picking. The recipe lists on these pages need the recipe row, so build it here.
+
+Done when: adding, editing, deleting and collapsing work through the headless runtime on both pages.
+
+### 5. Recipes: not started
+
+Read: `rune.md`, `behaviour.md` (list and detail pages, controls, recipe).
+
+Done when: the same holds for recipes, along with product and byproduct roles, promotion, Create Alternate, and arriving from a part or machine.
+
+### 6. Facilities: not started
+
+Read: `rune.md`, `behaviour.md` (list and detail pages, controls, facility, calculations), both images.
+
+The page that matters most.
+
+Done when: the main fixture matches both reference images, apart from part icons (the fixture has none, so they are crosses) and symbols drawn as shapes, and tests cover stepping through alternates, dropdown contents that depend on the source, a transfer edited from either end, and the missing and excess grids appearing and disappearing as numbers change.
+
+### 7. Statistics: not started
+
+Read: `rune.md`, `behaviour.md` (statistics, calculations).
+
+Done when: tests cover every combination of gains, costs and augmenters, including an empty plan.
+
+### 8. Windows: not started
+
+Read: `rune.md` (Windows), `architecture.md` (storage).
+
+Needs a Windows machine.
+
+- Build, run the tests, open the app, and check text, scaling, dropdowns, the file dialog, saving, and quitting.
+- An application icon, no console window in release builds, and a package.
+- Replace the unverified notes under "Windows" in `rune.md` with what was found.
+
+## Later, not part of the port
+
+Importing the game's data, undo, partial amplification, a browser or phone version, and sync. `architecture.md` says what to keep possible.
+
+### A more desktop-native UI
+
+Akycha was a website, and the port deliberately keeps its shape for now. The user may want to redesign this later. What comes from the web rather than from the task:
+
+- Each kind of item is a separate page, so only one thing can be seen at a time. Checking a recipe means leaving the facility.
+- Following a link replaces what you were looking at, which is why back and forward exist at all.
+- Clicking a tab is the way to deselect.
+- Everything sits in a centred column at most 1080 wide, however large the window.
+
+No replacement has been designed. Don't start on one during the port, and don't build extra flexibility for it. Keeping the rules in `model/` and navigation in `App::go` is enough.

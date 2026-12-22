@@ -1,0 +1,132 @@
+# Working with Rune
+
+What was learned from reading Rune at `7ee62db4ecedbcb62578929f35c9ead219e7549e` (22 December 2026) and running two spikes against it. Items marked *(tried)* were run on a Mac; the rest comes from its documentation and source.
+
+## Getting oriented
+
+Rune is pre-release and changes many times a day, so don't rely on memory of its API. After the first build, Cargo keeps the full source at the pinned commit in `~/.cargo/git/checkouts/rune-*/7ee62db/`. Look things up there. Paths in this table are relative to it:
+
+| Where | What for |
+| --- | --- |
+| `docs/api-index.md` | Every method on `El`, `Cx`, `Tx`, `App`. Search here before guessing |
+| `docs/kit-api-index.md` | The same for the component library |
+| `crates/rune/README.md` | The core model, layout rules, key routing, headless flags |
+| `REACT.md`, "React habits that bite" | A short list of silent failures |
+| `examples/README.md` | Which example shows what. Start with `hello`, then `react-port` |
+| `examples/electron-port` | A larger app: files, dialogs, window placement, tests |
+| `examples/kit-gallery` | Every component as a scene to render |
+
+Searching tip: handlers are generic, so search for `El::on_submit`, not `El::on_submit(`.
+
+## Dependencies
+
+This set was built and run as a separate project *(tried)*.
+
+```toml
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "7ee62db4ecedbcb62578929f35c9ead219e7549e", features = ["native-file-dialog"] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "7ee62db4ecedbcb62578929f35c9ead219e7549e", default-features = false }
+rusqlite = { version = "0.44", features = ["bundled"] }
+uuid = { version = "1.30", features = ["v7"] }
+
+[profile.dev.package."*"]
+debug = false
+```
+
+- Both Rune lines need the same URL and `rev`, or Cargo builds two copies.
+- Rune pins Rust 1.99.1 in `rust-toolchain.toml`. Do the same here.
+- A first build of this set took about 40 seconds on the development Mac, not counting downloads *(tried)*. `rusqlite` compiles SQLite from C, which needs Xcode's command line tools here and the Visual Studio C++ build tools on Windows. Rune needs those on Windows too.
+- To upgrade: change both revs, read what changed in `CHANGELOG.md`, run the tests, and compare the scene renders. Make it a change of its own.
+
+## The model
+
+```rust
+fn view(s: &App, cx: &mut Cx<App>) -> El       // pure; runs again after a handler
+.on_press(|s: &mut App, tx: &mut Tx| ..)       // changes state between frames
+```
+
+- Components are plain functions that return `El`. All state is in one struct.
+- `.key("..")` is an element's identity for focus, scrolling and animation. Build keys from IDs, never indices, and keep them unique in the window. Duplicates are renamed with a warning, so run tests with `App::strict_keys(true)`.
+- `Cx` is for reading (`window_size`, layout). `Tx` is for effects in handlers (`focus`, `set_title`, `open_file`, `instant`).
+- `poll` must return `true` only if something visible changed, or the window never rests.
+- Don't put hover in state. Use `.hover_fill`, `.hover_border`, `.press_fill` and `.hover_group`.
+
+## Layout traps
+
+It looks like flexbox, but the defaults differ.
+
+- **Nothing shrinks by default.** Add `.shrink()`, `.truncate()` or `.min_w(0.0)`.
+- **`GridTrack::fr(1.0)` won't go narrower than its content.** When each grid row is its own element, columns stop lining up. Use `GridTrack::new(0.0, 1.0)`, and give cells `.min_w(0.0)` and truncated text *(tried)*.
+- **Scrolling needs a bounded height.** Every column above a scroller needs `.min_h(0.0)`, and an ancestor needs a real height.
+- `.items_center()` and `.center_y()` both centre on the *cross* axis, so `center_y()` in a `col()` centres horizontally.
+- Text is one line unless you add `.wrap()`.
+- Borders take no layout space unless you add `.border_layout()`.
+
+## Components to use
+
+| Need | Use | Notes |
+| --- | --- | --- |
+| Theme | `Kit::from_palette(PaletteSeed { bg, fg, accent })` | Kit components then match our colours. Take exact values from `ui/theme.rs` |
+| Text field | `rune::text_input` with a shared draft | `docs/reference/shared_draft.rs` *(tried)* |
+| Dropdown | `rune_kit::Combobox` | Searchable. `.option_leading` for icons, `.trigger` for our own box. It shares one state like the draft *(tried)* |
+| Overlays | `rune_kit::root(body, layer)` | Dropdowns push into `layer`. The root view must place it on top |
+| Icons | `ImageCache`, `Image::pixels`, `El::pixels_fit` | Create the cache once in `AppSpec::setup`. Decoding happens in the background *(tried)* |
+| Tooltip | `El::help` | |
+| Pick a file | `Tx::open_file` | Needs the `native-file-dialog` feature |
+| Make a PNG | `rune::encode_png_rgba8` | For shrunken icons. No extra crate needed |
+| Back and forward | `El::on_button` on the root for the mouse (`PointerButton::Back`, `Forward`), `App::on_key_capture` for the keys | |
+| One running copy | `rune::single_instance` | Call it first in `main`, except when `rune::is_headless()` |
+| Reach the app from another thread | `App::handle()`, then `AppHandle::update` | How the store's writer reports a failed save |
+| Settings | `rune::prefs::Prefs` | `Prefs::memory()` when headless |
+
+Components that look right but aren't:
+
+- **`MasterDetail`** always stacks the list first, and Akycha needs the detail first. Write our own; `facilities_mock.rs` shows how.
+- **`EditableGrid`** is a spreadsheet: arrow keys move between cells and Enter starts editing. Our grids are short stacks of ordinary fields, so use rows and fields. Not tried.
+- **`NumberField`** wants its own state per field, which defeats the shared draft. Parse text in `FieldId` instead.
+
+## Text input details
+
+All *(tried)* in the spike:
+
+- `.on_edit(|s| ..)` gives Rune the `TextEdit` to change. Creating the draft inside it means clicking or tabbing in needs no extra step.
+- `.on_focus_change(|s, focused, _| ..)` with `false` covers both Tab and clicking elsewhere, so commit there.
+- `.on_submit` is Return. `.on_input_key` sees keys before the field, and returning `true` consumes them, as for Escape.
+- A combobox with key `recipe-1` has the trigger `recipe-1-trigger`, which is what tests click.
+- Fields without `.label(..)` log an accessibility warning. Give every field and icon button one.
+
+## Checking work without a window
+
+Debug builds have the headless tools built in:
+
+```sh
+cargo run -- --list-scenes
+cargo run -- --scene facilities --settle --size 1180x860 --snap target/wide.png
+cargo run -- --scene facilities --settle --size 430x1040 --scale 1 --snap target/narrow.png
+cargo run -- --scene facilities --tree target/tree.json     # elements, positions, accessibility
+```
+
+Scenes are named functions that set up state: `AppSpec { scenes: &[("facilities", |s| ..)], .. }`.
+
+In tests, drive the real runtime:
+
+```rust
+let mut rt = Runtime::new(state, view, (1180.0, 860.0), Env::new(true, 1.0));
+rt.frame(0.0);
+rt.click("facility-3/name");
+rt.key(KeyEvent::from(Key::Text("X".into())));
+rt.key(KeyEvent::from(Key::Tab));
+for _ in 0..30 { rt.frame(1.0 / 60.0); }        // let animations finish
+assert_eq!(rt.state.plan.facilities[&id].name, "MillX");
+```
+
+Send text one character at a time. `rt.find(key)` returns an element's position, or `None` if it isn't on screen.
+
+## Windows
+
+Nothing here has been run on Windows yet.
+
+- The MSVC toolchain and the Visual Studio C++ build tools are enough.
+- Hide the console in release builds only, so that the headless tools can still print: `#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]`.
+- Don't touch files on the UI thread. Rune warns that antivirus filters make this slow.
+- `rune bundle`, from Rune's CLI, builds portable, zip and MSIX packages.

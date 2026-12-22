@@ -1,0 +1,217 @@
+# Architecture
+
+One binary crate. State lives in one struct, the view is a function of it, and the plan changes in exactly one way.
+
+```
+ key, click ──► handler ──► Plan::apply(Edit) ──► view(&App) redraws
+                                   │
+                                   └──► Changes ──► writer thread ──► SQLite, after 500 ms of quiet
+```
+
+The type and function names below are a design, not existing code. Adjust them when the code argues back, and update this file.
+
+## Modules
+
+```
+src/
+  main.rs           window setup, scenes, wiring
+  app.rs            App (all state), navigation, page selection, new IDs
+  store.rs          SQLite: schema, load, save, the writer thread. No Rune
+  fixtures.rs       sample plan for scenes and tests
+  model/            no Rune, no I/O
+    mod.rs          Plan, entities, IDs
+    edit.rs         Edit, Changes, Plan::apply
+    balance.rs      net amounts, missing, excess, local parts, machine counts
+    power.rs        clock speeds, power, statistics
+    query.rs        sorting, grouping, alternates, recipes making or using a part
+    format.rs       power and quantity text
+  ui/
+    theme.rs        colours, sizes, text styles, the Kit
+    layout.rs       shell, tab bar, list-and-detail container
+    field.rs        FieldId, Draft, the text field
+    widgets.rs      grid, dropdown, buttons, check box, icons, delete bar
+    rows.rs         list rows for each kind of item
+    facilities.rs   one file per page
+    recipes.rs
+    parts.rs
+    machines.rs
+    statistics.rs
+```
+
+`model/` and `store.rs` stay free of Rune so that they can move into a library shared with a server one day. Don't split the crate before then.
+
+## Model
+
+```rust
+pub struct PartId(Uuid);         // a newtype for each kind of thing
+
+pub struct Plan {
+    pub parts: BTreeMap<PartId, Part>,
+    pub machines: BTreeMap<MachineId, Machine>,
+    pub recipes: BTreeMap<RecipeId, Recipe>,        // owns Vec<Item>
+    pub facilities: BTreeMap<FacilityId, Facility>, // owns Vec<Process>
+    pub transfers: BTreeMap<TransferId, Transfer>,  // from, to and part are all Option
+    pub augmenters: u32,
+}
+```
+
+- **Relational in memory.** Things refer to each other by ID and are looked up in the plan, so there is no object graph to load, and no way to forget part of one. The database mirrors this structure, but no screen ever queries it.
+- **Items and processes have IDs too.** Row keys and field IDs must survive another row being removed, so never identify a row by its index.
+- **Icons are `Option<Arc<[u8]>>`**, holding PNG bytes, so that copying the plan stays cheap.
+- **Derived values are plain functions**, such as `balance(&Plan, FacilityId)`. Call them from the view. Add caching (`Selector` in Rune) only after measuring a problem.
+- **Use `f64`**, and treat anything below 0.0005 per minute as zero, which is what displays as 0 at three decimal places. Put that threshold in one place.
+- **Special outputs are an enum**, not Akycha's negative IDs.
+
+### IDs
+
+IDs are UUIDv7. They are unique across devices, so an app can create something and use it at once without asking a server for an ID. They also sort by creation time, which gives rows their order and alternates their sequence.
+
+The model never makes an ID, because that reads the clock. `app.rs` creates them with `Uuid::now_v7()` and passes them in through the edit. Tests and fixtures use fixed ones, such as `Uuid::from_u128(1)`.
+
+### Edits
+
+```rust
+pub enum Edit {
+    AddPart(PartId), AddMachine(MachineId), AddRecipe(RecipeId), AddFacility(FacilityId),
+    AddProcess(FacilityId, ProcessId),
+    AddInput(FacilityId, TransferId), AddOutput(FacilityId, TransferId),
+    AddIngredient(RecipeId, ItemId), AddProduct(RecipeId, ItemId),
+    AddAlternate { of: RecipeId, id: RecipeId, product: ItemId },
+    Part(PartId, PartEdit),             // Name, Category, Icon
+    Machine(MachineId, MachineEdit),
+    Recipe(RecipeId, RecipeEdit),
+    Item(RecipeId, ItemId, ItemEdit),
+    Facility(FacilityId, FacilityEdit),
+    Process(FacilityId, ProcessId, ProcessEdit),
+    Transfer(TransferId, TransferEdit),
+    Delete(Record),                     // any record, including rows
+    Augmenters(u32),
+}
+
+/// One row in the database.
+pub enum Record { Part(PartId), Machine(MachineId), .., Item(RecipeId, ItemId), .., Augmenters }
+
+/// Every record the edit added, altered or removed.
+pub struct Changes(BTreeSet<Record>);
+
+impl Plan {
+    /// Applies the edit, or changes nothing.
+    pub fn apply(&mut self, edit: Edit) -> Result<Changes, EditError>;
+}
+```
+
+`apply` keeps the plan valid, so the rules live here and not in the UI:
+
+- It refuses an ID that is unknown, or already used by an add.
+- It refuses numbers that aren't finite, and negative ones except megawatts. This matters beyond tidiness: SQLite stores NaN as null, which breaks the `NOT NULL` columns and would make every later save fail.
+- Deleting a part, machine, recipe or facility empties every reference to it.
+- A transfer left with neither source nor destination is removed.
+- Removing a recipe's product promotes its first byproduct.
+- Every record affected by those rules is in the returned `Changes`. Deleting a part, for example, also reports each item and transfer that used it. Missing one means the database disagrees with the screen, so test this for every edit.
+
+Edits set values and never adjust them ("machines is 5", not "add 1"), so applying one twice does no harm. Undo isn't in the port, because Akycha has none, but this shape makes it easy to add.
+
+## App state
+
+```rust
+struct App {
+    plan: Plan,
+    page: Page,                              // Facilities(Option<FacilityId>), Recipes(..), .., Statistics
+    history: History,                        // pages visited, for back and forward
+    draft: Option<Draft>,                    // the text field being edited
+    menu: Option<(FieldId, ComboboxState)>,  // the open dropdown
+    confirming_delete: bool,
+    collapsed: BTreeSet<(Tab, String)>,      // kept in Rune's Prefs, not the plan
+    icons: Icons,
+    saver: Saver,
+    save_error: Option<String>,
+}
+```
+
+The selection is part of the page, so going somewhere is one assignment, and going back is another. A tab goes to its page with `None`.
+
+Every edit goes through one method, `App::edit(Edit)`, which applies it, hands the changes to the saver, and deselects anything it deleted. Every change of page goes through `App::go(Page)`, which first commits the draft, then closes the menu and resets the delete prompt.
+
+Collapsed groups and window placement go in `Prefs` because they belong to this computer. The augmenter count goes in the database because it belongs to the plan.
+
+### Text fields
+
+`FieldId` names every editable value, for example `FieldId::Machines(FacilityId, ProcessId)`. It has two pure functions, both tested without a UI: the text it shows for a plan, and the `Edit` that some text means, if it parses.
+
+All fields share one `Draft { field, edit: TextEdit }`. An idle field shows the plan's value. Typing makes it the draft. Enter or losing focus commits, and Escape discards. `docs/reference/shared_draft.rs` is the working version, including dropdowns that share one state in the same way. The spike clears `draft` directly; the real one turns it into an `Edit`.
+
+This is why no page needs a form object that could disagree with the plan.
+
+## Storage
+
+**One SQLite database, through `rusqlite` with its `bundled` feature.** Memory is the truth while the app runs. The database is read once at startup and then only written.
+
+SQLite was chosen over a single JSON file for three reasons. Its transactions make saves safe without hand-written file replacement. Icons can live beside everything else. And the schema and save code are what a future server would need.
+
+`docs/reference/schema.sql` is the schema, and `docs/reference/storage.rs` is a spike that ran and demonstrated the behaviour marked *(tried)*. Once phase 2 lands, the code is the truth.
+
+### Location
+
+`alignak.db` in `rune::dirs::AppDirs::new("alignak")`, in `data()`, which `main.rs` passes to the store as a path. Create the folder if needed. Setting `RUNE_DIRS_ROOT` moves it, which is useful for trying things out.
+
+Only one copy of the app may run, because two would each hold a plan in memory and overwrite each other. Call `rune::single_instance("alignak")` at the start of `main`, except in headless runs, and exit if it returns false.
+
+### Saving
+
+- `App::edit` sends the writer thread a copy of the plan and the `Changes`. The thread waits for 500 ms without another edit, then writes everything outstanding in one transaction. Fifty quick edits become one save *(tried)*.
+- For each changed record: if it is still in the plan, insert or update its row; if not, delete the row. This needs one pair of statements per table, not one per kind of edit.
+- **Use `INSERT .. ON CONFLICT (id) DO UPDATE`, never `INSERT OR REPLACE`.** Replacing deletes the old row first, which cascades and silently deletes a recipe's items or a facility's processes *(tried)*.
+- Set `PRAGMA foreign_keys = ON` for the connection, and `PRAGMA defer_foreign_keys = ON` inside each transaction so that rows can be written in any order *(tried)*. The keys then act as a check: if an edit forgets to report a change, the save fails loudly.
+- On quit, `App::on_quit` first commits the draft, so that a value still being typed isn't lost. It then closes the channel and joins the thread, which saves at once *(tried)*.
+- If a save fails, keep the changes and try again with the next edit and on quit. The writer reports success and failure through a callback, so it needs to know nothing about Rune.
+- While the last save has failed, show a bar under the tabs, on every page: "Couldn't save: {reason}. Your changes will be saved when this is fixed." White on `#B32121`, the red Akycha used for errors. It goes when a save succeeds.
+
+### Loading and versions
+
+- `PRAGMA user_version` holds the schema version. Migrations are a list of SQL scripts, applied in order, each in a transaction. `schema.sql` is the first.
+- Refuse a database with a newer version than the app knows.
+- **If the database exists but won't load**, including one that is too new, show a message instead of the app: the reason, the file's path, and a Quit button. Nothing is editable and nothing is written. Never start with an empty plan, because it would look like lost data and then become so. Opening a damaged file does not alter it *(tried)*.
+- Read rows with `ORDER BY id`, which is creation order.
+- IDs are stored as text. It sorts the same way *(tried)* and can be read in any database tool.
+
+Headless runs use the fixture plan and a saver that does nothing. Tests of the store use a temporary folder or an in-memory database.
+
+## Desktop now, phones later
+
+**Target desktop only, but treat a narrow window as a supported size from the first page.** Akycha's hand-designed layout is small (one breakpoint, icon-only tabs, detail above list), and a desktop window can be dragged to that shape. Retrofitting it would mean revisiting every page.
+
+In practice:
+
+- One function in `ui/layout.rs` decides wide or narrow from `Cx::window_size()`. Pages receive the answer and don't invent their own breakpoints.
+- Every page has a scene, and is checked at 1180 × 860 and at 430 × 1040.
+- Don't do phone-only work: larger touch targets, on-screen keyboard handling, safe areas.
+
+To keep a browser or phone version possible:
+
+- Keep `rusqlite`, files, paths and threads inside `store.rs`.
+- Draw arrows, chevrons and ticks as vector shapes. The reference mock uses text characters, and Rune's web build has no fallback fonts for them.
+- Nothing may depend on hover alone. Rates in icon tooltips are the existing exception.
+
+### The server we expect, but are not building
+
+If the plan is ever shared between devices, a server will hold the canonical copy and everything will go through its API:
+
+```
+desktop ─┐
+         ├── edits ──► server: Plan::apply ──► database
+browser ─┘
+```
+
+- Apps never connect to the database directly. A browser can't, and the rules should live in one place.
+- Each app loads the whole plan, applies its own edits immediately, and sends them on, so the network never delays the UI. Akycha's slowness came from waiting for the server on every interaction.
+- If two devices change the same field, the last edit wins. This is one person's plan.
+
+What we do now to allow for this is already described above: unique IDs, edits as plain data, `Changes`, and a model and store without Rune. **Build nothing more for it:** no server, no API types, no serialisation, no storage trait with a single implementation, no accounts.
+
+## Game data import (deferred)
+
+The game installs a description of its parts, recipes and machines under `CommunityResources/Docs` in its folder ([wiki](https://satisfactory.wiki.gg/wiki/Docs.json)). What we know is second-hand: the file is JSON per language, reportedly UTF-16 with a byte order mark, recipes give a duration in seconds (so rate = amount × 60 / duration), and it has no explicit licence. Read it from the user's own installation and don't commit a copy.
+
+The import must work on any system from a file the user picks, so that it can be built and tested on a Mac with a file copied from the Windows machine. Finding the game's folder automatically is an optional extra on top. Automated tests should use a small handwritten sample in the same format.
+
+When it is built, it should be a module that turns that file into `Edit`s. Matching on re-import will need a game identifier on parts, machines and recipes, which a migration can add then. Icons will probably need another source.
