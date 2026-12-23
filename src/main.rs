@@ -3,6 +3,9 @@
 mod fixtures;
 #[allow(dead_code)]
 mod model;
+// Until the app is connected to it.
+#[allow(dead_code)]
+mod store;
 mod ui;
 
 use rune::color::hex;

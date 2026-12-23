@@ -76,7 +76,7 @@ Notes:
 - `parse_whole::<u32>` rejects negatives, and `parse_whole::<i32>` is for megawatts.
 - `main.rs` allows dead code for `model` and `fixtures`. Phase 3 removes that.
 
-### 2. Storage: not started
+### 2. Storage: done, but not connected to the app
 
 Read: `architecture.md` (storage, edits), `docs/reference/schema.sql`, `docs/reference/storage.rs`.
 
@@ -91,6 +91,15 @@ Done when tests cover:
 - a missing file, a damaged file and a newer version (both refused and left untouched)
 - a burst of edits producing one save, and an edit just before quitting being kept
 - a failed save being reported, then succeeding on the next try
+
+Still to do, once the shell exists:
+
+- In `main.rs`, except in headless runs: the single-copy check, then `store::load(path)`. On an error, show its text and the path instead of the app, and create no `Saver`.
+- `Saver::new(path, on_save)` in the app, and `Saver::none()` in headless runs and tests. `App::edit` calls `save(&plan, changes)`, which ignores empty changes.
+- `on_save` runs on the writer thread with `Ok(())` or the reason. Send it on with `AppHandle::update`, and set or clear `save_error`.
+- `App::on_quit` commits the draft, then calls `finish()`. That blocks the UI thread, so `on_save` must never wait for the UI. It also means a failure on quit is reported too late to be seen.
+- Test that a value still being typed is saved on quit.
+- Remove the dead code allowance for `store` in `main.rs`.
 
 ### 3. Shell and widgets: not started
 

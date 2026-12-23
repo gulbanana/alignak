@@ -8,7 +8,7 @@ One binary crate. State lives in one struct, the view is a function of it, and t
                                    └──► Changes ──► writer thread ──► SQLite, after 500 ms of quiet
 ```
 
-`model/` and `fixtures.rs` exist, and the names below match them. The rest is a design. Adjust it when the code argues back, and update this file.
+`model/`, `fixtures.rs` and `store.rs` exist, and the names below match them. The rest is a design. Adjust it when the code argues back, and update this file.
 
 ## Modules
 
@@ -148,7 +148,18 @@ This is why no page needs a form object that could disagree with the plan.
 
 SQLite was chosen over a single JSON file for three reasons. Its transactions make saves safe without hand-written file replacement. Icons can live beside everything else. And the schema and save code are what a future server would need.
 
-`docs/reference/schema.sql` is the schema, and `docs/reference/storage.rs` is a spike that ran and demonstrated the behaviour marked *(tried)*. Once phase 2 lands, the code is the truth.
+`src/schema.sql` is the schema and `src/store.rs` the code. `docs/reference/` keeps the spike they came from, which demonstrated the behaviour marked *(tried)*.
+
+```rust
+pub fn load(path: &Path) -> Result<Plan, LoadError>;  // LoadError displays the reason
+
+impl Saver {
+    pub fn new(path: &Path, on_save: impl Fn(Result<(), String>) + Send + 'static) -> Self;
+    pub fn none() -> Self;                            // saves nothing
+    pub fn save(&self, plan: &Plan, changes: Changes);
+    pub fn finish(&mut self);                         // saves now and waits; dropping does too
+}
+```
 
 ### Location
 
@@ -161,20 +172,22 @@ Only one copy of the app may run, because two would each hold a plan in memory a
 - `App::edit` sends the writer thread a copy of the plan and the `Changes`. The thread waits for 500 ms without another edit, then writes everything outstanding in one transaction. Fifty quick edits become one save *(tried)*.
 - For each changed record: if it is still in the plan, insert or update its row; if not, delete the row. This needs one pair of statements per table, not one per kind of edit.
 - **Use `INSERT .. ON CONFLICT (id) DO UPDATE`, never `INSERT OR REPLACE`.** Replacing deletes the old row first, which cascades and silently deletes a recipe's items or a facility's processes *(tried)*.
+- The writer opens the file for each save. A connection kept open would go on writing to a file that had been moved or deleted, and report success.
 - Set `PRAGMA foreign_keys = ON` for the connection, and `PRAGMA defer_foreign_keys = ON` inside each transaction so that rows can be written in any order *(tried)*. The keys then act as a check: if an edit forgets to report a change, the save fails loudly.
 - On quit, `App::on_quit` first commits the draft, so that a value still being typed isn't lost. It then closes the channel and joins the thread, which saves at once *(tried)*.
-- If a save fails, keep the changes and try again with the next edit and on quit. The writer reports success and failure through a callback, so it needs to know nothing about Rune.
+- If a save fails, even by panicking, keep the changes and try again with the next edit and on quit. A database locked by another program fails after about 5 seconds, so quitting can take that long. The writer reports success and failure through a callback, so it needs to know nothing about Rune.
 - While the last save has failed, show a bar under the tabs, on every page: "Couldn't save: {reason}. Your changes will be saved when this is fixed." White on `#B32121`, the red Akycha used for errors. It goes when a save succeeds.
 
 ### Loading and versions
 
 - `PRAGMA user_version` holds the schema version. Migrations are a list of SQL scripts, applied in order, each in a transaction. `schema.sql` is the first.
-- Refuse a database with a newer version than the app knows.
+- `PRAGMA application_id` marks the file as Alignak's. Refuse a database without it, one with a newer version than the app knows, and an empty file.
+- Before reading, run SQLite's integrity and foreign key checks. Refuse IDs, numbers and names the app would not have written.
 - **If the database exists but won't load**, including one that is too new, show a message instead of the app: the reason, the file's path, and a Quit button. Nothing is editable and nothing is written. Never start with an empty plan, because it would look like lost data and then become so. Opening a damaged file does not alter it *(tried)*.
-- Read rows with `ORDER BY id`, which is creation order.
+- Rows are read in any order, because the plan's maps sort them by ID, which is creation order.
 - IDs are stored as text. It sorts the same way *(tried)* and can be read in any database tool.
 
-Headless runs use the fixture plan and a saver that does nothing. Tests of the store use a temporary folder or an in-memory database.
+Headless runs use the fixture plan and a saver that does nothing. Tests of the store use a temporary folder.
 
 ## Desktop now, phones later
 
