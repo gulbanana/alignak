@@ -29,6 +29,9 @@ rune-kit = { git = "https://github.com/anomalyco/rune", rev = "7ee62db4ecedbcb62
 rusqlite = { version = "0.44", features = ["bundled"] }
 uuid = { version = "1.30", features = ["v7"] }
 
+[profile.dev]
+debug = "line-tables-only"          # halves the time to rebuild this crate
+
 [profile.dev.package."*"]
 debug = false
 ```

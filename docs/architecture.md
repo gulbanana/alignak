@@ -128,7 +128,7 @@ struct App {
     confirming_delete: bool,
     collapsed: BTreeSet<(Tab, String)>,      // kept in Rune's Prefs, not the plan
     icons: Icons,
-    saver: Saver,                            // to be connected
+    saver: Saver,                            // Saver::none() in headless runs and tests
     save_error: Option<String>,
     load_failure: Option<LoadFailure>,       // shown instead of the app
     ..                                       // prefs, window placement, title
@@ -139,7 +139,7 @@ The selection is part of the page, so going somewhere is one assignment, and goi
 
 Every edit goes through one method, `App::edit(Edit)`, which applies it, hands the changes to the saver, and deselects anything it deleted. Every change of page goes through `App::go(Page)`, which first commits the draft, then closes the menu and resets the delete prompt. Deselecting something deleted replaces the page and adds no history.
 
-`App::finish` is where every quit ends: it commits the draft and writes the settings, and the saver will finish there.
+`App::finish` is where every quit ends: it commits the draft, finishes the saver and writes the settings.
 
 Pages and widgets get a `Ui`, which holds the `App`, whether the layout is narrow, and the open dropdowns. The widgets are methods on it.
 
