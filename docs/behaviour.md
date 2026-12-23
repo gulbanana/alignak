@@ -199,5 +199,6 @@ Facility power is the sum of its processes.
 | Row inputs past four have a scroll bar | They fade out at the edge | A scroll bar would cover the icons |
 | Delete's question covers part of the field beside it | It takes the field's place in a narrow window, and shortens it in a wide one | There isn't room for both |
 | The label bar over a field ignores what is below it unless that is a single input | It lights up like a grid header | One rule for both |
+| Every kind of machine is a column in one row, however many there are | The columns wrap onto more lines | They would overflow a narrow window |
 
 Known and left alone: amplification is all or nothing, though the game [boosts output by 25% to 100%](https://satisfactory.wiki.gg/wiki/Production_Amplifier) depending on how many slots are filled.

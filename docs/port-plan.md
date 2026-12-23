@@ -143,13 +143,18 @@ Read: `rune.md`, `behaviour.md` (list and detail pages, controls, recipe).
 
 Done when: the same holds for recipes, along with product and byproduct roles, promotion, Create Alternate, and arriving from a part or machine.
 
-### 6. Facilities: not started
+### 6. Facilities: done
 
 Read: `rune.md`, `behaviour.md` (list and detail pages, controls, facility, calculations), both images.
 
 The page that matters most.
 
 Done when: the main fixture matches both reference images, apart from part icons (the fixture has none, so they are crosses) and symbols drawn as shapes, and tests cover stepping through alternates, dropdown contents that depend on the source, a transfer edited from either end, and the missing and excess grids appearing and disappearing as numbers change.
+
+Notes:
+
+- `ui.facility_row(id)` is in `ui/rows.rs`. `ui.totals(key, amounts)` is the row of machine counts, which wraps.
+- Scenes `facilities-generator`, `facilities-half-filled` and `facilities-special-outputs` show the other fixtures.
 
 ### 7. Statistics: done
 

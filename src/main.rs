@@ -2,9 +2,8 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
-#[allow(dead_code)] // Scenes use one fixture and tests use the rest.
+#[allow(dead_code)] // Scenes use some fixtures and tests use the rest.
 mod fixtures;
-#[allow(dead_code)] // The pages of phases 5 to 7 use the rest.
 mod model;
 mod store;
 mod ui;
@@ -15,8 +14,10 @@ use rune::{AppSpec, WindowPlacement};
 
 use app::{App, LoadFailure, NAME, Page, Tab};
 use fixtures::byproduct::MAKE_PLASTIC;
-use fixtures::generator::COAL_GENERATOR;
+use fixtures::generator::{COAL_GENERATOR, POWER_PLANT};
+use fixtures::half_filled::WORKSHOP;
 use fixtures::main::{FRAME_WORKS, IRON_PLATE, MAKE_MODULAR_FRAME, SMELTER};
+use fixtures::special_outputs::CONCRETE_WORKS;
 use model::edit::{Edit, PartEdit, Record};
 use store::Saver;
 use ui::assets::Asset;
@@ -33,6 +34,19 @@ const SCENES: &[Scene] = &[
         app.go(Page::Facilities(Some(FRAME_WORKS)))
     }),
     ("facilities-list", |_| {}),
+    ("facilities-generator", |app| {
+        app.plan = fixtures::generator::plan();
+        app.go(Page::Facilities(Some(POWER_PLANT)))
+    }),
+    ("facilities-half-filled", |app| {
+        app.plan = fixtures::half_filled::plan();
+        app.go(Page::Facilities(Some(WORKSHOP)))
+    }),
+    // More kinds of machine than fit on one line.
+    ("facilities-special-outputs", |app| {
+        app.plan = fixtures::special_outputs::plan();
+        app.go(Page::Facilities(Some(CONCRETE_WORKS)))
+    }),
     ("recipes", |app| {
         app.go(Page::Recipes(Some(MAKE_MODULAR_FRAME)))
     }),

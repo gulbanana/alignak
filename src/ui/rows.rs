@@ -6,8 +6,13 @@ use super::Ui;
 use super::theme::{BODY, FIELD, LARGE, theme, words};
 use super::widgets::{Glyph, glyph};
 use crate::app::Page;
-use crate::model::query::{Icon, RowIcon, recipe_inputs, recipe_machine, recipe_outputs};
-use crate::model::{MachineId, PartId, RecipeId};
+use crate::model::balance::balance;
+use crate::model::format::usage;
+use crate::model::power::facility_power;
+use crate::model::query::{
+    Icon, RowIcon, facility_inputs, facility_outputs, recipe_inputs, recipe_machine, recipe_outputs,
+};
+use crate::model::{FacilityId, MachineId, PartId, RecipeId};
 
 /// Icons in recipe and facility rows.
 const SMALL_ICON: f32 = 32.0;
@@ -54,6 +59,27 @@ impl Ui<'_> {
         let machine = self.icon(recipe_machine(recipe), SMALL_ICON);
         let content = two_lines(&recipe.name, &cost, icons, machine);
         self.list_row(page, &recipe.name, content)
+    }
+
+    pub fn facility_row(&self, id: FacilityId) -> El {
+        let plan = &self.app.plan;
+        let facility = &plan.facilities[&id];
+        let page = Page::Facilities(Some(id));
+        let balance = balance(plan, id);
+        let icons = self.icon_strip(
+            &facility_inputs(plan, id, &balance),
+            &facility_outputs(plan, id, &balance),
+            page == self.app.page(),
+        );
+        let power = usage(facility_power(plan, id));
+        let notes = words(&facility.notes, BODY, theme().text_sub).shrink();
+        let content = two_lines(&facility.name, &power, icons, notes);
+        let row = self.list_row(page, &facility.name, content);
+        if balance.missing.is_empty() {
+            row
+        } else {
+            row.fill(theme().secondary)
+        }
     }
 
     /// Recipes related to the item on show, each a link. Nothing if there are none.

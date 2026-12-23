@@ -103,6 +103,8 @@ Components that look right but aren't:
 All *(tried)* in the spike:
 
 - **After losing focus, Rune calls `.on_edit` once more**, to clear `TextEdit::focused`. That comes after `.on_focus_change`, so it starts a new draft just after the old one was committed. Ignore a draft that is neither focused nor changed (`Draft::is_live`).
+- **Fields hear about a change of focus from the top of the page down.** Moving to a field further up calls its `.on_edit` before the old field's, and `.on_focus_change` comes after both. A shared draft must not be handed back to the old field by that call, or the new one loses focus (`App::leaving`).
+- **Two fields on screen can't share one `TextEdit`.** Neither of them can then be focused. That is why `FieldId::TransferRate` says which end of the transfer it is.
 - **Rune drops focus if a focused field's `TextEdit` is replaced.** On Enter and Escape, change it in place with `replace_text` so that the caret stays.
 - `.on_edit(|s| ..)` gives Rune the `TextEdit` to change. Creating the draft inside it means clicking or tabbing in needs no extra step.
 - `.on_focus_change(|s, focused, _| ..)` with `false` covers both Tab and clicking elsewhere, so commit there.

@@ -3,7 +3,7 @@
 //! Text is compared without regard to case. Ties are broken by exact text between categories, and
 //! by ID between names.
 
-use super::balance::{Rates, balance};
+use super::balance::{Balance, Rates};
 use super::*;
 
 /// A run of list rows under one header.
@@ -224,19 +224,19 @@ fn item_icons(plan: &Plan, recipe: &Recipe, role: Role) -> Vec<RowIcon> {
 }
 
 /// Empty if the facility needs nothing, and then the row has no arrow either.
-pub fn facility_inputs(plan: &Plan, facility: FacilityId) -> Vec<RowIcon> {
+pub fn facility_inputs(plan: &Plan, facility: FacilityId, balance: &Balance) -> Vec<RowIcon> {
     let connected = plan
         .inputs(facility)
         .filter(|(_, transfer)| transfer.from.is_some());
-    transfer_icons(connected, balance(plan, facility).missing)
+    transfer_icons(connected, &balance.missing)
 }
 
 /// Never empty.
-pub fn facility_outputs(plan: &Plan, facility: FacilityId) -> Vec<RowIcon> {
+pub fn facility_outputs(plan: &Plan, facility: FacilityId, balance: &Balance) -> Vec<RowIcon> {
     let connected = plan
         .outputs(facility)
         .filter(|(_, transfer)| transfer.to.is_some());
-    let mut icons = transfer_icons(connected, balance(plan, facility).excess);
+    let mut icons = transfer_icons(connected, &balance.excess);
 
     let mut specials: Vec<SpecialOutput> = Vec::new();
     for process in plan.processes(facility) {
@@ -264,7 +264,7 @@ pub fn facility_outputs(plan: &Plan, facility: FacilityId) -> Vec<RowIcon> {
 
 fn transfer_icons<'a>(
     connected: impl Iterator<Item = (TransferId, &'a Transfer)>,
-    unconnected: Vec<(PartId, f64)>,
+    unconnected: &[(PartId, f64)],
 ) -> Vec<RowIcon> {
     let mut rates = Rates::default();
     for (_, transfer) in connected {
@@ -272,7 +272,7 @@ fn transfer_icons<'a>(
             rates.add(part, transfer.rate);
         }
     }
-    for (part, rate) in unconnected {
+    for &(part, rate) in unconnected {
         rates.add(part, rate);
     }
     rates
@@ -301,6 +301,7 @@ fn part_key(plan: &Plan, id: PartId) -> ((String, &str), String, PartId) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::balance::balance;
     use super::*;
     use crate::fixtures::{
         alternates as alternates_fixture, byproduct, generator, half_filled, item, main,
@@ -309,6 +310,14 @@ mod tests {
 
     fn icons(icons: Vec<RowIcon>) -> Vec<(Icon, Option<f64>)> {
         icons.into_iter().map(|row| (row.icon, row.rate)).collect()
+    }
+
+    fn inputs_of(plan: &Plan, facility: FacilityId) -> Vec<RowIcon> {
+        facility_inputs(plan, facility, &balance(plan, facility))
+    }
+
+    fn outputs_of(plan: &Plan, facility: FacilityId) -> Vec<RowIcon> {
+        facility_outputs(plan, facility, &balance(plan, facility))
     }
 
     fn cross() -> Vec<(Icon, Option<f64>)> {
@@ -612,8 +621,8 @@ mod tests {
                     .map(|(part, rate)| (Icon::Part(part), Some(rate)))
                     .collect()
             };
-            assert_eq!(icons(facility_inputs(&plan, facility)), parts(inputs));
-            assert_eq!(icons(facility_outputs(&plan, facility)), parts(outputs));
+            assert_eq!(icons(inputs_of(&plan, facility)), parts(inputs));
+            assert_eq!(icons(outputs_of(&plan, facility)), parts(outputs));
         }
     }
 
@@ -622,12 +631,12 @@ mod tests {
         use SpecialOutput::{Coupons, Power, Transport};
         let plan = special_outputs::plan();
         assert_eq!(
-            icons(facility_outputs(&plan, special_outputs::HUB)),
+            icons(outputs_of(&plan, special_outputs::HUB)),
             [Transport, Coupons, Power].map(|special| (Icon::Special(special), None))
         );
         // Beside a part, only power is shown.
         assert_eq!(
-            icons(facility_outputs(&plan, special_outputs::CONCRETE_WORKS)),
+            icons(outputs_of(&plan, special_outputs::CONCRETE_WORKS)),
             [
                 (Icon::Part(special_outputs::CONCRETE), Some(30.0)),
                 (Icon::Special(Power), None),
@@ -638,13 +647,13 @@ mod tests {
     #[test]
     fn half_filled_transfers_add_no_icon() {
         let mut plan = half_filled::plan();
-        assert_eq!(facility_inputs(&plan, half_filled::WORKSHOP), []);
+        assert_eq!(inputs_of(&plan, half_filled::WORKSHOP), []);
         // 25 excess. The 15 going nowhere are not added.
         assert_eq!(
-            icons(facility_outputs(&plan, half_filled::WORKSHOP)),
+            icons(outputs_of(&plan, half_filled::WORKSHOP)),
             [(Icon::Part(half_filled::WIRE), Some(25.0))]
         );
-        assert_eq!(icons(facility_outputs(&plan, half_filled::OTHER)), cross());
+        assert_eq!(icons(outputs_of(&plan, half_filled::OTHER)), cross());
 
         // Without the recipe, 5 more leave than arrive.
         plan.facilities
@@ -653,7 +662,7 @@ mod tests {
             .processes
             .clear();
         assert_eq!(
-            icons(facility_inputs(&plan, half_filled::WORKSHOP)),
+            icons(inputs_of(&plan, half_filled::WORKSHOP)),
             [(Icon::Part(half_filled::WIRE), Some(5.0))]
         );
     }

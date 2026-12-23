@@ -150,7 +150,7 @@ Collapsed groups and window placement go in `Prefs` because they belong to this 
 
 `FieldId` names every text or number that can be typed, for example `FieldId::ProcessMachines(FacilityId, ProcessId)`. It has two pure functions, both tested without a UI: `shown`, the text it shows for a plan, and `parse`, the `Edit` that some text means, if any.
 
-All fields share one `Draft { field, edit: TextEdit }`. An idle field shows the plan's value. Typing makes it the draft. Enter or losing focus commits, and Escape discards. Text that hasn't changed is never an edit, so tabbing through a rate shown as 33.333 doesn't round it. `docs/reference/shared_draft.rs` is the working version, including dropdowns that share one state in the same way. The spike clears `draft` directly; the real one turns it into an `Edit`. Dropdowns are identified by a key instead, and their choices go straight to `App::edit`.
+All fields share one `Draft { field, edit: TextEdit }`. An idle field shows the plan's value. Typing makes it the draft. The one before is kept until focus has finished moving, for the reason given in `rune.md`. Enter or losing focus commits, and Escape discards. Text that hasn't changed is never an edit, so tabbing through a rate shown as 33.333 doesn't round it. `docs/reference/shared_draft.rs` is the working version, including dropdowns that share one state in the same way. The spike clears `draft` directly; the real one turns it into an `Edit`. Dropdowns are identified by a key instead, and their choices go straight to `App::edit`.
 
 This is why no page needs a form object that could disagree with the plan.
 

@@ -23,6 +23,8 @@ pub struct App {
     pub icons: Icons,
     /// The text field being edited, or edited last. See [`App::live_draft`].
     pub draft: Option<Draft>,
+    /// The draft before that, until Rune has finished moving focus from one to the other.
+    leaving: Option<Draft>,
     /// The dropdown opened last.
     pub menu: Option<Menu>,
     /// The key of the grid that has keyboard focus.
@@ -97,6 +99,7 @@ impl App {
             plan,
             icons: Icons::default(),
             draft: None,
+            leaving: None,
             menu: None,
             focused_grid: None,
             confirming_delete: false,
@@ -230,6 +233,7 @@ impl App {
     pub fn commit_draft(&mut self) {
         self.apply_draft();
         self.draft = None;
+        self.leaving = None;
     }
 
     /// Applies the text being typed. The field then shows the plan's value and keeps the caret.
@@ -253,15 +257,33 @@ impl App {
     }
 
     /// The text of a field, which becomes the draft if it wasn't already.
+    ///
+    /// When focus moves to a field further up the page, Rune tells it so before it tells the old
+    /// one, which must not become the draft again by hearing it.
     pub fn draft_mut(&mut self, field: FieldId) -> &mut rune::TextEdit {
-        if self.live_draft(field).is_none() {
-            self.commit_draft();
+        let is_for = |draft: &Option<Draft>| draft.as_ref().is_some_and(|d| d.field == field);
+        if !is_for(&self.draft) {
+            if is_for(&self.leaving) {
+                return &mut self.leaving.as_mut().expect("just checked").edit;
+            }
+            self.apply_draft();
+            self.leaving = self.draft.take();
+        } else if self.live_draft(field).is_none() {
+            self.draft = None;
         }
         let plan = &self.plan;
         &mut self
             .draft
             .get_or_insert_with(|| Draft::new(field, plan))
             .edit
+    }
+
+    /// Hears that a field gained or lost focus, after both fields have.
+    pub fn focus_moved(&mut self, field: FieldId, focused: bool) {
+        self.leaving = None;
+        if !focused && self.live_draft(field).is_some() {
+            self.commit_draft();
+        }
     }
 
     /// The draft, if it is for this field and still being edited.

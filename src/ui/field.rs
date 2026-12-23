@@ -12,7 +12,6 @@ use crate::model::format::{parse_amount, parse_whole, quantity};
 use crate::model::{FacilityId, ItemId, MachineId, PartId, Plan, ProcessId, RecipeId, TransferId};
 
 /// Every text or number in the plan that can be typed.
-#[allow(dead_code)] // The pages of phases 5 and 6 show the rest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldId {
     FacilityName(FacilityId),
@@ -20,7 +19,9 @@ pub enum FieldId {
     FacilityNotes(FacilityId),
     ProcessMachines(FacilityId, ProcessId),
     ProcessShards(FacilityId, ProcessId),
-    TransferRate(TransferId),
+    /// Two fields for one rate. A facility that sends to itself shows both at once, and Rune can't
+    /// focus either of two that share a draft.
+    TransferRate(TransferId, End),
     RecipeName(RecipeId),
     ItemRate(RecipeId, ItemId),
     PartName(PartId),
@@ -29,6 +30,13 @@ pub enum FieldId {
     MachinePlural(MachineId),
     MachineMegawatts(MachineId),
     Augmenters,
+}
+
+/// Which end of a transfer a facility is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    Input,
+    Output,
 }
 
 impl FieldId {
@@ -45,7 +53,7 @@ impl FieldId {
             Self::FacilityNotes(id) => plan.facilities.get(&id)?.notes.clone(),
             Self::ProcessMachines(facility, id) => quantity(process(facility, id)?.machines),
             Self::ProcessShards(facility, id) => process(facility, id)?.shards.to_string(),
-            Self::TransferRate(id) => quantity(plan.transfers.get(&id)?.rate),
+            Self::TransferRate(id, _) => quantity(plan.transfers.get(&id)?.rate),
             Self::RecipeName(id) => plan.recipes.get(&id)?.name.clone(),
             Self::ItemRate(recipe, id) => quantity(plan.recipes.get(&recipe)?.items.get(&id)?.rate),
             Self::PartName(id) => plan.parts.get(&id)?.name.clone(),
@@ -70,7 +78,9 @@ impl FieldId {
             Self::ProcessShards(facility, id) => {
                 Edit::Process(facility, id, ProcessEdit::Shards(parse_whole(text)?))
             }
-            Self::TransferRate(id) => Edit::Transfer(id, TransferEdit::Rate(parse_amount(text)?)),
+            Self::TransferRate(id, _) => {
+                Edit::Transfer(id, TransferEdit::Rate(parse_amount(text)?))
+            }
             Self::RecipeName(id) => Edit::Recipe(id, RecipeEdit::Name(name())),
             Self::ItemRate(recipe, id) => {
                 Edit::Item(recipe, id, ItemEdit::Rate(parse_amount(text)?))
@@ -101,7 +111,7 @@ impl FieldId {
             Self::FacilityNotes(_) => "Notes",
             Self::ProcessMachines(..) => "Machines",
             Self::ProcessShards(..) => "Shards",
-            Self::TransferRate(_) | Self::ItemRate(..) => "Quantity per minute",
+            Self::TransferRate(..) | Self::ItemRate(..) => "Quantity per minute",
             Self::MachinePlural(_) => "Plural",
             Self::MachineMegawatts(_) => "Power usage in megawatts",
             Self::Augmenters => "Alien Power Augmenters",
@@ -190,9 +200,7 @@ impl Ui<'_> {
                 escape
             })
             .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
-                if !focused && app.live_draft(field).is_some() {
-                    app.commit_draft();
-                }
+                app.focus_moved(field, focused);
             })
     }
 }
@@ -218,7 +226,7 @@ mod tests {
         [
             FieldId::ProcessMachines(FRAME_WORKS, process(FRAME_WORKS, 1)),
             FieldId::ProcessShards(FRAME_WORKS, process(FRAME_WORKS, 1)),
-            FieldId::TransferRate(FRAMES_TO_DEPOT),
+            FieldId::TransferRate(FRAMES_TO_DEPOT, End::Input),
             FieldId::ItemRate(MAKE_SCREWS, item(MAKE_SCREWS, 1)),
             FieldId::MachineMegawatts(SMELTER),
             FieldId::Augmenters,
@@ -244,7 +252,7 @@ mod tests {
             }
             let fraction = matches!(
                 field,
-                FieldId::ProcessMachines(..) | FieldId::TransferRate(_) | FieldId::ItemRate(..)
+                FieldId::ProcessMachines(..) | FieldId::TransferRate(..) | FieldId::ItemRate(..)
             );
             assert_eq!(field.parse("4.5").is_some(), fraction, "{field:?}");
             let negative = matches!(field, FieldId::MachineMegawatts(_));
@@ -262,7 +270,7 @@ mod tests {
 
     #[test]
     fn unchanged_text_is_no_edit_even_when_the_plan_is_more_precise() {
-        let field = FieldId::TransferRate(FRAMES_TO_DEPOT);
+        let field = FieldId::TransferRate(FRAMES_TO_DEPOT, End::Input);
         let mut plan = plan();
         plan.apply(Edit::Transfer(
             FRAMES_TO_DEPOT,

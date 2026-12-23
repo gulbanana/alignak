@@ -23,6 +23,10 @@ use crate::model::{FacilityId, MachineId, PartId, Plan, RecipeId, SpecialOutput}
 
 /// The width of `+` and `-`, and of the column they sit in.
 const ROW_BUTTON: f32 = 28.0;
+/// The least width of a total, which is that of a grid column of 130.
+const TOTAL: f32 = 130.0 + CELL_GAP;
+/// The least width of the last total. Two others fit beside it in a window 430 wide.
+const LAST_TOTAL: f32 = 116.0;
 
 /// Symbols, drawn as shapes because fonts can't be relied on to have them.
 #[derive(Clone, Copy, Debug)]
@@ -451,6 +455,31 @@ impl Ui<'_> {
     pub fn labelled(&self, key: &str, label: &str, content: El) -> El {
         let bar = self.header(key, false).child(heading(label, false));
         self.lights_up(key, col()).child(bar).child(content)
+    }
+
+    /// Amounts, each under its own title. They wrap when there are too many for one line, and the
+    /// last one gets the space that is left over.
+    pub fn totals<'t>(&self, key: &str, totals: impl IntoIterator<Item = (&'t str, String)>) -> El {
+        let mut cells: Vec<_> = totals
+            .into_iter()
+            .map(|(title, amount)| {
+                let title = self.header(key, false).child(heading(title, false));
+                col()
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(TOTAL)
+                    .gap(CELL_GAP)
+                    .child(title)
+                    .child(value(&amount))
+            })
+            .collect();
+        // It grows so much more than the others that they keep their width on its line.
+        let last = cells.pop().map(|cell| cell.grow(1e6).min_w(LAST_TOTAL));
+        self.lights_up(key, row())
+            .flex_wrap()
+            .gaps(CELL_GAP, 0.0)
+            .children(cells)
+            .children(last)
     }
 
     fn header(&self, key: &str, derived: bool) -> El {

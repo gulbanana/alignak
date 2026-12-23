@@ -145,11 +145,11 @@ fn back_and_forward_by_key_and_mouse() {
         let mut window = Window::open(WIDE, FRAME_WORKS_PAGE);
         window.0.set_key_platform(platform);
         window.click_field(NAME);
-        window.type_text("!");
+        window.retype("Mill");
         window.chord(back, mods);
         assert_eq!(window.app().page(), Page::Facilities(None));
         // Leaving a page keeps what was being typed.
-        assert_eq!(name(&window), "Frame Works!");
+        assert_eq!(name(&window), "Mill");
         window.chord(forward, mods);
         assert_eq!(window.app().page(), FRAME_WORKS_PAGE);
     }
@@ -175,7 +175,6 @@ fn leaving_a_field_commits_it() {
     assert_eq!(name(&window), "Frame Works");
     window.press(Key::Tab);
     assert_eq!(name(&window), "One");
-    assert!(!window.editing());
 
     window.click_field(NAME);
     window.retype("Two");
@@ -183,6 +182,32 @@ fn leaving_a_field_commits_it() {
     window.settle();
     assert_eq!(name(&window), "Two");
     assert!(!window.editing());
+}
+
+/// Rune updates fields from the top down, so moving up tells the new field before the old one.
+#[test]
+fn focus_moves_between_fields_in_both_directions() {
+    let notes = FieldId::FacilityNotes(FRAME_WORKS);
+    let category = FieldId::FacilityCategory(FRAME_WORKS);
+    let mut window = Window::open(WIDE, FRAME_WORKS_PAGE);
+    for (field, text) in [(notes, "One"), (NAME, "Two"), (notes, "Three")] {
+        window.click_field(field);
+        assert_eq!(window.focus(), Some(field.key()));
+        window.retype(text);
+    }
+    let back = Mods {
+        shift: true,
+        ..Mods::NONE
+    };
+    window.chord(Key::Tab, back);
+    assert_eq!(window.focus(), Some(category.key()));
+    window.type_text("Four");
+    window.chord(Key::Tab, back);
+    assert_eq!(window.focus(), Some(NAME.key()));
+    let facility = &window.app().plan.facilities[&FRAME_WORKS];
+    assert_eq!(facility.name, "Two");
+    assert_eq!(facility.category, "Four");
+    assert_eq!(facility.notes, "Three");
 }
 
 #[test]
