@@ -1,0 +1,116 @@
+//! A harness for tests that drive the headless runtime.
+
+use rune::prefs::Prefs;
+use rune::{Color, ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
+
+use super::field::FieldId;
+use crate::app::{App, Page};
+use crate::fixtures::main::plan;
+
+pub const WIDE: (f32, f32) = (1180.0, 860.0);
+pub const NARROW: (f32, f32) = (430.0, 1040.0);
+
+/// The app on the main fixture, driven as a person would.
+pub struct Window(pub Runtime<App>);
+
+impl Window {
+    pub fn open(size: (f32, f32), page: Page) -> Self {
+        let mut app = App::new(plan(), Prefs::memory());
+        app.go(page);
+        Self::show(app, size)
+    }
+
+    pub fn show(app: App, size: (f32, f32)) -> Self {
+        let window = crate::window(app).strict_keys(true);
+        let mut window = Self(window.headless_runtime(size, Env::new(true, 1.0)));
+        window.settle();
+        window
+    }
+
+    pub fn app(&self) -> &App {
+        &self.0.state
+    }
+
+    pub fn settle(&mut self) {
+        self.0.frame(1.0 / 60.0);
+        self.0.settle_all();
+        self.0.frame(1.0 / 60.0);
+    }
+
+    pub fn click(&mut self, key: &str) {
+        self.0.click(key);
+        self.settle();
+    }
+
+    pub fn click_field(&mut self, field: FieldId) {
+        self.click(&field.key());
+    }
+
+    /// Moves the pointer and waits for hover colours to fade in and out.
+    pub fn point(&mut self, x: f32, y: f32) {
+        self.0.pointer_move(x, y);
+        for _ in 0..30 {
+            self.0.frame(1.0 / 60.0);
+        }
+    }
+
+    pub fn press(&mut self, key: Key) {
+        self.chord(key, Mods::NONE);
+    }
+
+    pub fn chord(&mut self, key: Key, mods: Mods) {
+        self.0.key(KeyEvent { key, mods });
+        self.settle();
+    }
+
+    pub fn type_text(&mut self, text: &str) {
+        for c in text.chars() {
+            self.0.key(KeyEvent::from(Key::Text(c.into())));
+            self.0.frame(1.0 / 60.0);
+        }
+        self.settle();
+    }
+
+    /// Replaces the text of the field that has focus.
+    pub fn retype(&mut self, text: &str) {
+        self.chord(
+            Key::Command('a'),
+            Mods {
+                cmd: true,
+                ..Mods::NONE
+            },
+        );
+        self.type_text(text);
+    }
+
+    pub fn place(&self, key: &str) -> Option<(f32, f32)> {
+        self.0.find(key)
+    }
+
+    pub fn has(&self, key: &str) -> bool {
+        self.place(key).is_some()
+    }
+
+    pub fn fill(&self, key: &str) -> Color {
+        let is = |element: &&ElementInfo| element.key.as_deref() == Some(key);
+        let elements = self.0.elements();
+        elements.iter().find(is).unwrap().effective_fill.unwrap()
+    }
+
+    pub fn focus(&self) -> Option<String> {
+        let elements = self.0.elements();
+        elements.into_iter().find(|e| e.focused)?.key
+    }
+
+    pub fn editing(&self) -> bool {
+        self.app()
+            .draft
+            .as_ref()
+            .is_some_and(|draft| draft.is_live())
+    }
+}
+
+/// The option for one choice in an open dropdown.
+pub fn option(dropdown: &str, choice: impl std::fmt::Debug) -> String {
+    format!("{dropdown}-option-{choice:?}")
+}

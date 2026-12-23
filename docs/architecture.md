@@ -8,7 +8,7 @@ One binary crate. State lives in one struct, the view is a function of it, and t
                                    └──► Changes ──► writer thread ──► SQLite, after 500 ms of quiet
 ```
 
-`model/`, `fixtures.rs` and `store.rs` exist, and the names below match them. The rest is a design. Adjust it when the code argues back, and update this file.
+`model/`, `fixtures.rs`, `store.rs`, `app.rs` and the shell and widgets in `ui/` exist, and the names below match them. The rest is a design. Adjust it when the code argues back, and update this file.
 
 ## Modules
 
@@ -27,9 +27,13 @@ src/
     format.rs       power and quantity text, parsing typed numbers
   ui/
     theme.rs        colours, sizes, text styles, the Kit
-    layout.rs       shell, tab bar, list-and-detail container
+    layout.rs       shell, tab bar, list-and-detail container, list headers, error bar, load failure
     field.rs        FieldId, Draft, the text field
-    widgets.rs      grid, dropdown, buttons, check box, icons, delete bar
+    widgets.rs      grid, dropdown, buttons, check box, symbols, delete bar
+    icons.rs        decoded pictures, the plan's and the app's own
+    assets.rs       the images embedded in the binary
+    gallery.rs      a scene showing every widget
+    testing.rs      a harness for tests that drive the headless runtime
     rows.rs         list rows for each kind of item
     facilities.rs   one file per page
     recipes.rs
@@ -119,26 +123,33 @@ struct App {
     page: Page,                              // Facilities(Option<FacilityId>), Recipes(..), .., Statistics
     history: History,                        // pages visited, for back and forward
     draft: Option<Draft>,                    // the text field being edited
-    menu: Option<(FieldId, ComboboxState)>,  // the open dropdown
+    menu: Option<Menu>,                      // the open dropdown: its key and ComboboxState
+    focused_grid: Option<String>,            // whose header shows that it has focus
     confirming_delete: bool,
     collapsed: BTreeSet<(Tab, String)>,      // kept in Rune's Prefs, not the plan
     icons: Icons,
-    saver: Saver,
+    saver: Saver,                            // to be connected
     save_error: Option<String>,
+    load_failure: Option<LoadFailure>,       // shown instead of the app
+    ..                                       // prefs, window placement, title
 }
 ```
 
 The selection is part of the page, so going somewhere is one assignment, and going back is another. A tab goes to its page with `None`.
 
-Every edit goes through one method, `App::edit(Edit)`, which applies it, hands the changes to the saver, and deselects anything it deleted. Every change of page goes through `App::go(Page)`, which first commits the draft, then closes the menu and resets the delete prompt.
+Every edit goes through one method, `App::edit(Edit)`, which applies it, hands the changes to the saver, and deselects anything it deleted. Every change of page goes through `App::go(Page)`, which first commits the draft, then closes the menu and resets the delete prompt. Deselecting something deleted replaces the page and adds no history.
 
-Collapsed groups and window placement go in `Prefs` because they belong to this computer. The augmenter count goes in the database because it belongs to the plan.
+`App::finish` is where every quit ends: it commits the draft and writes the settings, and the saver will finish there.
+
+Pages and widgets get a `Ui`, which holds the `App`, whether the layout is narrow, and the open dropdowns. The widgets are methods on it.
+
+Collapsed groups and window placement go in `Prefs` because they belong to this computer. They are written on quit, not as they change. The augmenter count goes in the database because it belongs to the plan.
 
 ### Text fields
 
-`FieldId` names every editable value, for example `FieldId::Machines(FacilityId, ProcessId)`. It has two pure functions, both tested without a UI: the text it shows for a plan, and the `Edit` that some text means, if it parses.
+`FieldId` names every text or number that can be typed, for example `FieldId::ProcessMachines(FacilityId, ProcessId)`. It has two pure functions, both tested without a UI: `shown`, the text it shows for a plan, and `parse`, the `Edit` that some text means, if any.
 
-All fields share one `Draft { field, edit: TextEdit }`. An idle field shows the plan's value. Typing makes it the draft. Enter or losing focus commits, and Escape discards. `docs/reference/shared_draft.rs` is the working version, including dropdowns that share one state in the same way. The spike clears `draft` directly; the real one turns it into an `Edit`.
+All fields share one `Draft { field, edit: TextEdit }`. An idle field shows the plan's value. Typing makes it the draft. Enter or losing focus commits, and Escape discards. Text that hasn't changed is never an edit, so tabbing through a rate shown as 33.333 doesn't round it. `docs/reference/shared_draft.rs` is the working version, including dropdowns that share one state in the same way. The spike clears `draft` directly; the real one turns it into an `Edit`. Dropdowns are identified by a key instead, and their choices go straight to `App::edit`.
 
 This is why no page needs a form object that could disagree with the plan.
 

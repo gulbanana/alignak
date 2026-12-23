@@ -192,5 +192,9 @@ Facility power is the sum of its processes.
 | The arrow in a row is the same colour as the "missing" background, so it vanishes | It uses text-sub | |
 | Special Output is typed as -1, -2 or -3 | A dropdown: None, Power, Transport, Coupons | The numbers were database sentinels |
 | Password to edit, read-only otherwise | Always editable | It is a local app |
+| Clicking another dropdown while one is open switches to it | The first click only closes the open one | It is how Rune's popups work, and macOS menus |
+| Focused buttons, tabs and list rows have tinted text | They have a border in the secondary colour | The same signal as fields and dropdowns |
+| Escape does nothing in a text field | It restores the old value | Expected on a desktop |
+| The label bar over a field ignores what is below it unless that is a single input | It lights up like a grid header | One rule for both |
 
 Known and left alone: amplification is all or nothing, though the game [boosts output by 25% to 100%](https://satisfactory.wiki.gg/wiki/Production_Amplifier) depending on how many slots are filled.

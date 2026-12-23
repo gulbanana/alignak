@@ -1,16 +1,45 @@
 //! The images that ship with the app, embedded in the binary.
 
-pub const FACILITIES: &[u8] = include_bytes!("../../assets/Facilities.png");
-pub const RECIPES: &[u8] = include_bytes!("../../assets/Recipes.png");
-pub const PARTS: &[u8] = include_bytes!("../../assets/Parts.png");
-pub const MACHINES: &[u8] = include_bytes!("../../assets/Machines.png");
-pub const STATISTICS: &[u8] = include_bytes!("../../assets/Statistics.png");
-pub const CROSS: &[u8] = include_bytes!("../../assets/Icon_Cross.png");
-pub const POWER: &[u8] = include_bytes!("../../assets/ResIcon_Power.png");
-pub const TRANSPORT: &[u8] = include_bytes!("../../assets/ResIcon_Transport.png");
-pub const COUPON: &[u8] = include_bytes!("../../assets/FICSIT_Coupon.png");
-pub const AMPLIFIER: &[u8] = include_bytes!("../../assets/Production_amplifier.png");
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Asset {
+    Facilities,
+    Recipes,
+    Parts,
+    Machines,
+    Statistics,
+    Cross,
+    Power,
+    Transport,
+    Coupon,
+    Amplifier,
+}
 
-pub const ALL: [&[u8]; 10] = [
-    FACILITIES, RECIPES, PARTS, MACHINES, STATISTICS, CROSS, POWER, TRANSPORT, COUPON, AMPLIFIER,
-];
+impl Asset {
+    pub const ALL: [Self; 10] = [
+        Self::Facilities,
+        Self::Recipes,
+        Self::Parts,
+        Self::Machines,
+        Self::Statistics,
+        Self::Cross,
+        Self::Power,
+        Self::Transport,
+        Self::Coupon,
+        Self::Amplifier,
+    ];
+
+    pub fn png(self) -> &'static [u8] {
+        match self {
+            Self::Facilities => include_bytes!("../../assets/Facilities.png"),
+            Self::Recipes => include_bytes!("../../assets/Recipes.png"),
+            Self::Parts => include_bytes!("../../assets/Parts.png"),
+            Self::Machines => include_bytes!("../../assets/Machines.png"),
+            Self::Statistics => include_bytes!("../../assets/Statistics.png"),
+            Self::Cross => include_bytes!("../../assets/Icon_Cross.png"),
+            Self::Power => include_bytes!("../../assets/ResIcon_Power.png"),
+            Self::Transport => include_bytes!("../../assets/ResIcon_Transport.png"),
+            Self::Coupon => include_bytes!("../../assets/FICSIT_Coupon.png"),
+            Self::Amplifier => include_bytes!("../../assets/Production_amplifier.png"),
+        }
+    }
+}

@@ -50,6 +50,10 @@ fn view(s: &App, cx: &mut Cx<App>) -> El       // pure; runs again after a handl
 - `Cx` is for reading (`window_size`, layout). `Tx` is for effects in handlers (`focus`, `set_title`, `open_file`, `instant`).
 - `poll` must return `true` only if something visible changed, or the window never rests.
 - Don't put hover in state. Use `.hover_fill`, `.hover_border`, `.press_fill` and `.hover_group`.
+- **A header that reacts to its grid** *(tried)*: `.hover_group()` on the grid and `.group_fill(colour)` on the header. Hovering then needs no state. Focus does: Rune lights a group only for focus that came from the keyboard, so a clicked field wouldn't count. We keep the focused grid's key in `App`, set by `.on_focus_within_change`. Two gaps to allow for: an open dropdown takes focus out of the grid, and nothing is reported when the focused element is removed.
+- `poll` runs again after every handler, before the view, so it is a good place for effects that follow from state, such as the window title *(tried)*.
+- Changes animate by default. `.instant_changes()` on the root turns that off for everything inside it *(tried)*.
+- `cx.web_focus()` makes every pressable element reachable with Tab and pressed by Return. `cx.focus_ring(..)` sets their ring. `cx.no_focus_rescue()` stops Rune moving focus to a neighbour when the focused element is removed, which could put the caret in an unrelated field *(tried)*.
 
 ## Layout traps
 
@@ -61,6 +65,9 @@ It looks like flexbox, but the defaults differ.
 - `.items_center()` and `.center_y()` both centre on the *cross* axis, so `center_y()` in a `col()` centres horizontally.
 - Text is one line unless you add `.wrap()`.
 - Borders take no layout space unless you add `.border_layout()`.
+- `.scroll()` draws no scroll bar. Add `rune_kit::ScrollBar`'s `.scroll_bar(&kit)`, which wraps the scroller.
+- A scroller's position belongs to its key *and its place in the tree*. Keep both the same for it to stay put, or change the key to go back to the top *(tried)*.
+- `.truncate()` does nothing useful on a `text_input`: without `.single_line()` it wraps, and with it the text is clipped *(tried)*.
 
 ## Components to use
 
@@ -77,7 +84,7 @@ It looks like flexbox, but the defaults differ.
 | Back and forward | `El::on_button` on the root for the mouse (`PointerButton::Back`, `Forward`), `App::on_key_capture` for the keys | |
 | One running copy | `rune::single_instance` | Call it first in `main`, except when `rune::is_headless()` |
 | Reach the app from another thread | `App::handle()`, then `AppHandle::update` | How the store's writer reports a failed save |
-| Settings | `rune::prefs::Prefs` | `Prefs::memory()` when headless |
+| Settings | `rune::prefs::Prefs` | `Prefs::memory()` when headless. Every `set` rewrites a file at once, so ours are only written on quit. No tuples; arrays and `Vec`s work |
 
 Components that look right but aren't:
 
@@ -89,10 +96,14 @@ Components that look right but aren't:
 
 All *(tried)* in the spike:
 
+- **After losing focus, Rune calls `.on_edit` once more**, to clear `TextEdit::focused`. That comes after `.on_focus_change`, so it starts a new draft just after the old one was committed. Ignore a draft that is neither focused nor changed (`Draft::is_live`).
+- **Rune drops focus if a focused field's `TextEdit` is replaced.** On Enter and Escape, change it in place with `replace_text` so that the caret stays.
 - `.on_edit(|s| ..)` gives Rune the `TextEdit` to change. Creating the draft inside it means clicking or tabbing in needs no extra step.
 - `.on_focus_change(|s, focused, _| ..)` with `false` covers both Tab and clicking elsewhere, so commit there.
 - `.on_submit` is Return. `.on_input_key` sees keys before the field, and returning `true` consumes them, as for Escape.
-- A combobox with key `recipe-1` has the trigger `recipe-1-trigger`, which is what tests click.
+- A combobox with key `recipe-1` has the trigger `recipe-1-trigger`, which is what tests click, and options `recipe-1-option-{id}`.
+- A combobox with its own `.trigger(..)` needs that element to have `.role("combobox")`, `.label(..)` and `.focusable(true)`; the kit only adds the press. Its row metrics and hover colour come from the `Kit`.
+- While a combobox is open, the first click anywhere outside only closes it.
 - Fields without `.label(..)` log an accessibility warning. Give every field and icon button one.
 
 ## Checking work without a window
@@ -119,6 +130,10 @@ rt.key(KeyEvent::from(Key::Tab));
 for _ in 0..30 { rt.frame(1.0 / 60.0); }        // let animations finish
 assert_eq!(rt.state.plan.facilities[&id].name, "MillX");
 ```
+
+`Runtime::new` skips `setup`, `poll` and the hooks on `App`, such as `on_key_capture` and `on_quit`. `App::headless_runtime(size, env)` includes them, so `ui/testing.rs` uses that. `Tx::quit` shows up as `rt.take_shell_request()`, and `rt.request_quit(..)` runs `on_quit`. `rt.elements()` gives each element's colours, focus and accessible name.
+
+To see a hovered or focused state, replay a script: `--script file.json --at 1.5`, with steps such as `{"t": 0.1, "type": "move", "key": "delete"}`, `"tap"`, `"type"` and `{"t": 0.3, "focus_key": "delete"}`.
 
 Send text one character at a time. `rt.find(key)` returns an element's position, or `None` if it isn't on screen.
 

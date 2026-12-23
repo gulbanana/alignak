@@ -101,7 +101,7 @@ Still to do, once the shell exists:
 - Test that a value still being typed is saved on quit.
 - Remove the dead code allowance for `store` in `main.rs`.
 
-### 3. Shell and widgets: not started
+### 3. Shell and widgets: done
 
 Read: `rune.md`, `behaviour.md` (look, controls), `architecture.md` (app state, desktop now), `docs/reference/facilities_mock.rs`, `docs/reference/shared_draft.rs` and both images.
 
@@ -111,6 +111,18 @@ Read: `rune.md`, `behaviour.md` (look, controls), `architecture.md` (app state, 
 - Take the styling from `facilities_mock.rs`, not its structure: it is hard-coded and draws symbols as text.
 
 Done when: tabs switch and deselect, both layouts work, and tests cover back and forward, the draft (Tab, clicking away, Enter, Escape, bad number, changing selection mid-edit), the dropdown, and the delete prompt.
+
+Notes for the pages:
+
+- `facilities.rs`, `recipes.rs`, `parts.rs`, `machines.rs` and `statistics.rs` in `src/ui/` are placeholders showing names only. Replace their contents. `ui/gallery.rs` uses every widget, so copy from it.
+- A page is `view(ui: &Ui, selected: Option<PartId>) -> El`, ending in `ui.list_and_detail(list, detail)`. `ui.list(groups, |id| row)` draws the headers, `Add` and "No items". Wrap each row in `ui.list_row(page, label, content)`, which handles selecting; override its fill for a facility with something missing, and add `.hover_fill(theme().raised)` for recipe links.
+- Detail panes are `blocks([..])`, with `explained(grid, derived)` for a computed grid 4 points below another.
+- Grids are `ui.grid(key, [Column::share("Input"), Column::fixed("Quantity", 170.0)])`, then `.on_add(..)`, `.removable_row(record, label, cells)` or `.row(cells)`, then `.build()`. `ui.derived_grid` is the computed kind. Cells are `ui.field(FieldId::..)`, `ui.dropdown(..)`, `ui.check_box(..)`, `ui.named(id)`, `value(text)`, or a `row()` of `small_button`s. Every grid keeps a last column of 28 for `+` and `-`. Titles are cut short when they don't fit, so use shorter ones when `ui.narrow`.
+- Dropdowns take a key that is unique in the window, the current choice, a closure listing the choices, and a closure turning one into an `Edit`. Anything implementing `Choice` can be offered; `SPECIAL_OUTPUTS` lists those choices.
+- Change the plan with `app.edit(..)`, the page with `app.go(..)`, and make IDs with `app::new_id()`.
+- Tests use `ui/testing.rs`: `Window::open(WIDE, page)`, then `click`, `click_field`, `retype`, `press` and so on, with strict keys on. Keys come from `FieldId::key()`, `Page::key()`, and `option(dropdown, choice)`. A dropdown's trigger is `{key}-trigger`, and a row's `-` is `{record:?}-remove`.
+- Remove the dead-code allowances in `main.rs`, `field.rs` and `theme.rs` as the pages start using what they cover.
+- The saver is not connected. `App::edit` and `App::finish` have a comment where it goes. `App::finish` runs from `App::on_quit`; `rune::App::run` never returns, so nothing can be done after it. The `single_instance` check is not made yet either.
 
 ### 4. Parts and Machines: not started
 

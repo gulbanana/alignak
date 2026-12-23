@@ -1,0 +1,446 @@
+//! All state, and the only ways to change it.
+
+use std::collections::BTreeSet;
+
+use rune::prefs::Prefs;
+use rune::{Key, KeyEvent, PointerButton, Tx, Waker, WindowPlacement};
+use rune_kit::ComboboxState;
+use uuid::Uuid;
+
+use crate::model::edit::Edit;
+use crate::model::{FacilityId, MachineId, PartId, Plan, RecipeId};
+use crate::ui::field::{Draft, FieldId};
+use crate::ui::icons::Icons;
+
+pub const NAME: &str = "Alignak";
+
+const COLLAPSED: &str = "collapsed";
+const PLACEMENT: &str = "window";
+
+pub struct App {
+    pub plan: Plan,
+    pub icons: Icons,
+    /// The text field being edited, or edited last. See [`App::live_draft`].
+    pub draft: Option<Draft>,
+    /// The dropdown opened last.
+    pub menu: Option<Menu>,
+    /// The key of the grid that has keyboard focus.
+    pub focused_grid: Option<String>,
+    pub confirming_delete: bool,
+    /// Why the last save failed, until one succeeds.
+    pub save_error: Option<String>,
+    /// Shown instead of the app, so that nothing can be edited or saved.
+    pub load_failure: Option<LoadFailure>,
+    /// Show the widget gallery instead of a page. Only a scene sets this.
+    pub gallery: bool,
+    page: Page,
+    history: History,
+    collapsed: BTreeSet<(Tab, String)>,
+    prefs: Prefs,
+    placement: Option<WindowPlacement>,
+    title: String,
+}
+
+pub struct Menu {
+    pub key: String,
+    pub state: ComboboxState,
+}
+
+pub struct LoadFailure {
+    pub path: String,
+    pub reason: String,
+}
+
+#[derive(Default)]
+struct History {
+    back: Vec<Page>,
+    forward: Vec<Page>,
+}
+
+/// What the window shows, including the selected item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Facilities(Option<FacilityId>),
+    Recipes(Option<RecipeId>),
+    Parts(Option<PartId>),
+    Machines(Option<MachineId>),
+    Statistics,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Tab {
+    Facilities,
+    Recipes,
+    Parts,
+    Machines,
+    Statistics,
+}
+
+/// IDs are made here because the model may not read the clock.
+pub fn new_id() -> Uuid {
+    Uuid::now_v7()
+}
+
+impl App {
+    pub fn new(plan: Plan, prefs: Prefs) -> Self {
+        let collapsed: Vec<[String; 2]> = prefs.get(COLLAPSED).unwrap_or_default();
+        let collapsed = collapsed.into_iter().filter_map(|[tab, category]| {
+            let tab = Tab::ALL.into_iter().find(|t| t.title() == tab)?;
+            Some((tab, category))
+        });
+        Self {
+            plan,
+            icons: Icons::default(),
+            draft: None,
+            menu: None,
+            focused_grid: None,
+            confirming_delete: false,
+            save_error: None,
+            load_failure: None,
+            gallery: false,
+            page: Page::Facilities(None),
+            history: History::default(),
+            collapsed: collapsed.collect(),
+            prefs,
+            placement: None,
+            title: String::new(),
+        }
+    }
+
+    pub fn page(&self) -> Page {
+        self.page
+    }
+
+    /// Makes one change to the plan. Every change goes through here.
+    ///
+    /// An edit the plan refuses is dropped: it can only be a late one, for something just deleted.
+    pub fn edit(&mut self, edit: Edit) {
+        let Ok(changes) = self.plan.apply(edit) else {
+            return;
+        };
+        if changes.is_empty() {
+            return;
+        }
+        self.icons.refresh(&self.plan, changes.iter());
+        if !self.page.exists(&self.plan) {
+            self.leave();
+            self.page = self.page.tab().page();
+        }
+        // The saver gets `&self.plan` and `changes` here.
+    }
+
+    /// Adds an item to a page's list and selects it.
+    pub fn add(&mut self, tab: Tab) {
+        let id = new_id();
+        let (edit, page) = match tab {
+            Tab::Facilities => {
+                let id = FacilityId(id);
+                (Edit::AddFacility(id), Page::Facilities(Some(id)))
+            }
+            Tab::Recipes => (
+                Edit::AddRecipe(RecipeId(id)),
+                Page::Recipes(Some(RecipeId(id))),
+            ),
+            Tab::Parts => (Edit::AddPart(PartId(id)), Page::Parts(Some(PartId(id)))),
+            Tab::Machines => {
+                let id = MachineId(id);
+                (Edit::AddMachine(id), Page::Machines(Some(id)))
+            }
+            Tab::Statistics => return,
+        };
+        self.edit(edit);
+        self.go(page);
+    }
+
+    /// Shows a page. Every change of page or selection the user makes goes through here.
+    pub fn go(&mut self, page: Page) {
+        self.leave();
+        if page != self.page {
+            self.history.back.push(self.page);
+            self.history.forward.clear();
+            self.page = page;
+        }
+    }
+
+    pub fn back(&mut self) {
+        self.leave();
+        self.page = self.history.step(self.page, &self.plan, true);
+    }
+
+    pub fn forward(&mut self) {
+        self.leave();
+        self.page = self.history.step(self.page, &self.plan, false);
+    }
+
+    /// Finishes whatever was in progress on the current page.
+    fn leave(&mut self) {
+        self.commit_draft();
+        self.menu = None;
+        self.focused_grid = None;
+        self.confirming_delete = false;
+    }
+
+    /// Applies the text being typed and stops editing.
+    pub fn commit_draft(&mut self) {
+        self.apply_draft();
+        self.draft = None;
+    }
+
+    /// Applies the text being typed. The field then shows the plan's value and keeps the caret.
+    pub fn submit_draft(&mut self) {
+        self.apply_draft();
+        self.reset_draft();
+    }
+
+    /// Goes back to the plan's value, keeping the caret in the field.
+    pub fn reset_draft(&mut self) {
+        if let Some(draft) = &mut self.draft {
+            draft.reset(&self.plan);
+        }
+    }
+
+    /// Does nothing if the text is unchanged or isn't a valid number.
+    fn apply_draft(&mut self) {
+        if let Some(edit) = self.draft.as_ref().and_then(Draft::change) {
+            self.edit(edit);
+        }
+    }
+
+    /// The text of a field, which becomes the draft if it wasn't already.
+    pub fn draft_mut(&mut self, field: FieldId) -> &mut rune::TextEdit {
+        if self.live_draft(field).is_none() {
+            self.commit_draft();
+        }
+        let plan = &self.plan;
+        &mut self
+            .draft
+            .get_or_insert_with(|| Draft::new(field, plan))
+            .edit
+    }
+
+    /// The draft, if it is for this field and still being edited.
+    pub fn live_draft(&self, field: FieldId) -> Option<&Draft> {
+        self.draft
+            .as_ref()
+            .filter(|draft| draft.field == field && draft.is_live())
+    }
+
+    /// The state of a dropdown, which closes any other.
+    pub fn menu_mut(&mut self, key: &str) -> &mut ComboboxState {
+        if self.menu.as_ref().is_some_and(|menu| menu.key != key) {
+            self.menu = None;
+        }
+        &mut self
+            .menu
+            .get_or_insert_with(|| Menu {
+                key: key.to_owned(),
+                state: ComboboxState::default(),
+            })
+            .state
+    }
+
+    pub fn is_collapsed(&self, tab: Tab, category: &str) -> bool {
+        self.collapsed.contains(&(tab, category.to_owned()))
+    }
+
+    pub fn toggle_collapsed(&mut self, tab: Tab, category: String) {
+        let group = (tab, category);
+        if !self.collapsed.remove(&group) {
+            self.collapsed.insert(group);
+        }
+    }
+
+    /// Where the window was when the app last quit.
+    pub fn saved_placement(&self) -> Option<WindowPlacement> {
+        let [x, y, width, height, scale, maximized] = self.prefs.get(PLACEMENT)?;
+        Some(WindowPlacement {
+            position: (x as i32, y as i32),
+            content_size: (width as u32, height as u32),
+            scale,
+            maximized: maximized != 0.0,
+            ..WindowPlacement::default()
+        })
+    }
+
+    /// Keeps what must outlive the app. Everything that quits ends here.
+    ///
+    /// Settings are only written now, so that dragging the window never touches the disk.
+    pub fn finish(&mut self) {
+        self.commit_draft();
+        // The saver finishes here.
+        let collapsed: Vec<_> = self
+            .collapsed
+            .iter()
+            .map(|(tab, category)| [tab.title(), category.as_str()])
+            .collect();
+        // Losing a setting isn't worth interrupting a quit for.
+        let _ = self.prefs.set(COLLAPSED, &collapsed);
+        if let Some(placement) = self.placement {
+            let (position, size) = placement
+                .restore
+                .unwrap_or((placement.position, placement.content_size));
+            let saved = [
+                f64::from(position.0),
+                f64::from(position.1),
+                f64::from(size.0),
+                f64::from(size.1),
+                placement.scale,
+                f64::from(u8::from(placement.maximized)),
+            ];
+            let _ = self.prefs.set(PLACEMENT, &saved);
+        }
+    }
+
+    pub fn title(&self) -> String {
+        let tab = self.page.tab().title();
+        match self.page.selection(&self.plan) {
+            Some(name) => format!("{NAME} - {tab} - {name}"),
+            None => format!("{NAME} - {tab}"),
+        }
+    }
+}
+
+/// What the window calls.
+impl App {
+    pub fn setup(&mut self, waker: Waker) {
+        self.icons.start(waker, &self.plan);
+    }
+
+    /// Runs after every event.
+    pub fn poll(&mut self, _now: f64, tx: &mut Tx) -> bool {
+        let title = self.title();
+        if title != self.title {
+            tx.set_title(&title);
+            self.title = title;
+        }
+        // Nothing on screen depends on the title.
+        false
+    }
+
+    /// Back and forward from the keyboard, even while typing.
+    pub fn on_key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+        let mods = event.mods;
+        let (back, forward) = if tx.key_platform().mac() {
+            let plain = !mods.shift && !mods.alt && !mods.ctrl;
+            (
+                plain && event.is_command('['),
+                plain && event.is_command(']'),
+            )
+        } else {
+            let alt = mods.alt && !mods.shift && !mods.ctrl && !mods.logo;
+            (
+                alt && event.key == Key::Left,
+                alt && event.key == Key::Right,
+            )
+        };
+        if back {
+            self.back();
+        } else if forward {
+            self.forward();
+        }
+        back || forward
+    }
+
+    pub fn on_button(&mut self, button: PointerButton, _tx: &mut Tx) -> bool {
+        match button {
+            PointerButton::Back => self.back(),
+            PointerButton::Forward => self.forward(),
+            _ => return false,
+        }
+        true
+    }
+
+    pub fn on_placement(&mut self, placement: WindowPlacement, _tx: &mut Tx) -> bool {
+        if !placement.minimized && !placement.full_screen {
+            self.placement = Some(placement);
+        }
+        false
+    }
+
+    pub fn on_quit(&mut self, _tx: &mut Tx) {
+        self.finish();
+    }
+}
+
+impl History {
+    /// The nearest page in one direction that still exists and isn't the one shown, or else the
+    /// one shown.
+    fn step(&mut self, shown: Page, plan: &Plan, back: bool) -> Page {
+        let (from, to) = if back {
+            (&mut self.back, &mut self.forward)
+        } else {
+            (&mut self.forward, &mut self.back)
+        };
+        while let Some(page) = from.pop() {
+            if page != shown && page.exists(plan) {
+                to.push(shown);
+                return page;
+            }
+        }
+        shown
+    }
+}
+
+impl Page {
+    pub fn tab(self) -> Tab {
+        match self {
+            Self::Facilities(_) => Tab::Facilities,
+            Self::Recipes(_) => Tab::Recipes,
+            Self::Parts(_) => Tab::Parts,
+            Self::Machines(_) => Tab::Machines,
+            Self::Statistics => Tab::Statistics,
+        }
+    }
+
+    /// Identifies the page's detail pane, and its row in a list.
+    pub fn key(self) -> String {
+        format!("{self:?}")
+    }
+
+    /// The name of the selected item.
+    fn selection(self, plan: &Plan) -> Option<&str> {
+        match self {
+            Self::Facilities(id) => plan.facilities.get(&id?).map(|item| item.name.as_str()),
+            Self::Recipes(id) => plan.recipes.get(&id?).map(|item| item.name.as_str()),
+            Self::Parts(id) => plan.parts.get(&id?).map(|item| item.name.as_str()),
+            Self::Machines(id) => plan.machines.get(&id?).map(|item| item.name.as_str()),
+            Self::Statistics => None,
+        }
+    }
+
+    /// Whether anything selected is still in the plan.
+    fn exists(self, plan: &Plan) -> bool {
+        self == self.tab().page() || self.selection(plan).is_some()
+    }
+}
+
+impl Tab {
+    pub const ALL: [Self; 5] = [
+        Self::Facilities,
+        Self::Recipes,
+        Self::Parts,
+        Self::Machines,
+        Self::Statistics,
+    ];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Facilities => "Facilities",
+            Self::Recipes => "Recipes",
+            Self::Parts => "Parts",
+            Self::Machines => "Machines",
+            Self::Statistics => "Statistics",
+        }
+    }
+
+    /// The tab's page with nothing selected.
+    pub fn page(self) -> Page {
+        match self {
+            Self::Facilities => Page::Facilities(None),
+            Self::Recipes => Page::Recipes(None),
+            Self::Parts => Page::Parts(None),
+            Self::Machines => Page::Machines(None),
+            Self::Statistics => Page::Statistics,
+        }
+    }
+}

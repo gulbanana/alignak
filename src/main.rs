@@ -1,48 +1,77 @@
-// Nothing uses these yet. Phase 3 removes both allowances.
-#[allow(dead_code)]
+mod app;
+#[allow(dead_code)] // Scenes use one fixture and tests use the rest.
 mod fixtures;
-#[allow(dead_code)]
+#[allow(dead_code)] // The pages of phases 4 to 7 use the rest.
 mod model;
 // Until the app is connected to it.
 #[allow(dead_code)]
 mod store;
 mod ui;
 
-use rune::color::hex;
-use rune::{AppSpec, Cx, El, Image, ImageCache, SurfaceFit, Waker, el, row};
+use rune::AppSpec;
+use rune::prefs::Prefs;
 
-/// A placeholder until the shell exists: the page colour and every embedded image.
-#[derive(Default)]
-struct App {
-    cache: Option<ImageCache>,
-    icons: Vec<Image>,
-}
+use app::{App, LoadFailure, NAME, Page, Tab};
+use fixtures::main::{FRAME_WORKS, IRON_PLATE, MAKE_MODULAR_FRAME, SMELTER};
+use model::Plan;
 
-fn view(app: &App, _: &mut Cx<App>) -> El {
-    let page = hex("#101715").expect("a valid colour");
-    let mut body = row().w_full().h_full().center().gap(16.0).fill(page);
-    for icon in &app.icons {
-        body = body.child(
-            el().size(64.0, 64.0)
-                .pixels_fit(icon.pixels(), SurfaceFit::Fit),
-        );
+/// Keeps this app's files apart from others'.
+const APP_ID: &str = "alignak";
+
+type Scene = (&'static str, fn(&mut App));
+
+const SCENES: &[Scene] = &[
+    ("facilities", |app| {
+        app.go(Page::Facilities(Some(FRAME_WORKS)))
+    }),
+    ("facilities-list", |_| {}),
+    ("recipes", |app| {
+        app.go(Page::Recipes(Some(MAKE_MODULAR_FRAME)))
+    }),
+    ("parts", |app| app.go(Page::Parts(Some(IRON_PLATE)))),
+    ("machines", |app| app.go(Page::Machines(Some(SMELTER)))),
+    ("statistics", |app| app.go(Tab::Statistics.page())),
+    ("widgets", ui::gallery::scene),
+    ("save-error", |app| {
+        app.go(Page::Facilities(Some(FRAME_WORKS)));
+        app.save_error = Some("the disk is full".into());
+    }),
+    ("load-failure", |app| {
+        app.load_failure = Some(LoadFailure {
+            path: "/Users/pioneer/Library/Application Support/alignak/alignak.db".into(),
+            reason: "It was saved by a newer version of Alignak (schema 3, but this one only \
+                     knows schema 1)."
+                .into(),
+        })
+    }),
+];
+
+/// Everything but the state, so that tests drive the same app that runs.
+fn window(app: App) -> rune::App<App> {
+    let placement = app.saved_placement();
+    let spec = AppSpec {
+        min_size: Some((360.0, 480.0)),
+        scenes: SCENES,
+        setup: Some(App::setup),
+        poll: Some(App::poll),
+        ..AppSpec::without_init(NAME, (1180.0, 860.0), ui::layout::view)
+    };
+    let window = spec
+        .with_state(app)
+        .on_key_capture(App::on_key)
+        .on_placement(App::on_placement)
+        .on_quit(App::on_quit);
+    match placement {
+        Some(placement) => window.window_placement(placement),
+        None => window,
     }
-    body
-}
-
-fn setup(app: &mut App, waker: Waker) {
-    let cache = ImageCache::new(waker);
-    app.icons = ui::assets::ALL
-        .iter()
-        .map(|png| cache.load(png.to_vec()))
-        .collect();
-    app.cache = Some(cache);
 }
 
 fn main() {
-    rune::run(AppSpec::<App> {
-        scenes: &[("assets", |_| {})],
-        setup: Some(setup),
-        ..AppSpec::new("Alignak", (1180.0, 860.0), App::default, view)
-    });
+    let app = if rune::is_headless() {
+        App::new(fixtures::main::plan(), Prefs::memory())
+    } else {
+        App::new(Plan::default(), Prefs::open(APP_ID))
+    };
+    window(app).run();
 }
