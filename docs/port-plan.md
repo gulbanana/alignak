@@ -18,11 +18,11 @@ Phases 2 and 3 can run side by side, and so can 7 and any of 4 to 6. Whichever o
 - Test behaviour by driving the headless runtime, not only by checking images.
 - If you learn something the documents don't say, or find them wrong, fix the document in the same change.
 - When you finish, mark the phase below and note anything the next agent needs. Don't start the next phase.
-- Leave commits to the user unless asked.
+- The user asked for each chunk of work to be its own commit. Whoever coordinates the phases makes them; an agent given one phase leaves its work uncommitted.
 
 ## Phases
 
-### 0. Scaffold: not started
+### 0. Scaffold: done
 
 Read: `rune.md`.
 
@@ -31,6 +31,8 @@ Read: `rune.md`.
 - A window with the page background, and one scene.
 
 Done when: the window opens, and `--snap` writes a PNG.
+
+Note: the embedded images are constants in `src/ui/assets.rs`. The `assets` scene in `main.rs` is a placeholder for the shell to replace.
 
 ### 1. Model: not started
 

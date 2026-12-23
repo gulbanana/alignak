@@ -1,0 +1,4 @@
+# The version Rune pins. Change it only along with Rune.
+[toolchain]
+channel = "1.99.1"
+components = ["clippy", "rustfmt"]

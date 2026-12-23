@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Alignak is a factory planner for the game Satisfactory: a native desktop app in Rust, using the [Rune](https://github.com/anomalyco/rune) GUI framework. It is a port of Akycha, a Blazor web app in the sibling directory `../akycha`.
 
-**Status: designed, not built.** `src/main.rs` is still the `cargo new` stub. The documents below are the design, and the port follows `docs/port-plan.md`. Update this file as phases land.
+**Status: being built**, following `docs/port-plan.md`, which marks the phases that are done. The documents below are the design. Update this file as phases land.
 
 ## Read before working
 
@@ -56,7 +56,7 @@ cargo run -- --list-scenes                     # headless, debug builds only
 cargo run -- --scene facilities --settle --size 1180x860 --snap target/facilities.png
 ```
 
-The headless commands work once phase 0 is done. Look at the PNG after any visual change.
+Look at the PNG after any visual change.
 
 Version control is Jujutsu: use `jj`, not `git`.
 
