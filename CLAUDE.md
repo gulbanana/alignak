@@ -50,6 +50,7 @@ The user-facing functionality is a faithful port. The code is not: don't transli
 
 ```sh
 cargo run --release                            # open the app; debug builds draw slowly
+rune dev --mode hot                            # open the app and patch in edits; docs/rune.md
 cargo test
 cargo clippy --all-targets
 cargo run -- --list-scenes                     # headless, debug builds only

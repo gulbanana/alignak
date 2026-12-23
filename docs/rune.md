@@ -149,6 +149,17 @@ To see a hovered or focused state, replay a script: `--script file.json --at 1.5
 
 Send text one character at a time. `rt.find(key)` returns an element's position, or `None` if it isn't on screen.
 
+## Live editing
+
+`rune dev --mode hot` opens the app, **on the real plan**, and patches edits into it as files are saved *(tried on a Mac, headless)*. It needs:
+
+- the `rune` CLI, and the `hot` feature in `Cargo.toml`, which the CLI turns on itself;
+- Dioxus CLI (`dx`) at exactly 0.7.10. Ignore its offer to update. The ready-made Mac binary also needs Homebrew's `openssl@3`.
+
+Edits to function bodies in `src/ui/` and `src/main.rs` (except `main` itself) patch the running app in under a second and keep its state. Anything else, such as a changed type or signature or any edit to `src/app.rs` or `src/model/`, rebuilds and relaunches it. Quit any other copy of the app first: only one may run, so the new one would exit at once.
+
+`--mode restart` always relaunches, and needs neither `dx` nor the feature. Rune says `dx` 0.7.10 has patching bugs on Windows, so plain `rune dev` restarts there.
+
 ## Windows
 
 The app has never been run on Windows. From a Mac, it type-checks for `x86_64-pc-windows-msvc`, with a stand-in for the C compiler that `rusqlite` needs, and the icon resource is generated.

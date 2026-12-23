@@ -16,6 +16,10 @@ uuid = { version = "1.30", features = ["v7"] }
 [build-dependencies]
 rune-update = { git = "https://github.com/anomalyco/rune", rev = "7ee62db4ecedbcb62578929f35c9ead219e7549e", default-features = false, features = ["win-resources"] }
 
+# For `rune dev --mode hot`, which turns it on itself. See docs/rune.md.
+[features]
+hot = ["rune/hot"]
+
 # What `rune bundle` packages.
 [package.metadata.rune.bundle]
 name = "Alignak"
