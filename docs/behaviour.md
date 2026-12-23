@@ -27,7 +27,8 @@ Square corners throughout. Text is 16 points, 24 in tabs, statistics and part or
 
 ### Shell
 
-- Centred, at most 1080 wide. A tab bar sits above one content panel.
+- A tab bar sits above one content panel. Their contents are centred and at most 1080 wide, while the panel's background and any message bars reach the window's edges.
+- **On a Mac the tab bar is also the title bar.** The window's buttons are centred in its height, the tabs start clear of them, and dragging the bar moves the window, even by a tab, which isn't selected by that unless the window moved 4 points or less. The title isn't drawn, but still names the window elsewhere, as in the Window menu. In full screen the buttons go and the tabs move back. Elsewhere the system's own title bar is above the tab bar, in its dark style.
 - Tabs, each with an icon: Facilities (the start page), Recipes, Parts, Machines, Statistics. The active tab has the panel's colour.
 - The window title is `Alignak - Facilities`, or `Alignak - Facilities - Name` with a selection.
 - **Clicking a tab shows that page with nothing selected**, even if it is the current page. That is how you deselect. Following a link to an item opens its page with it selected.
@@ -39,7 +40,7 @@ Akycha has one breakpoint: width at most 768 **and** at least as tall as it is w
 
 | | Wide | Narrow |
 | --- | --- | --- |
-| Tabs | Icon and title | Icon only |
+| Tabs | Icon and title, or icon only if they don't all fit | Icon only, closer together if they don't all fit |
 | List and detail | Side by side, 1 : 2 | Stacked, **detail above the list** |
 | Nothing selected | List fills the width | The same |
 
@@ -201,6 +202,8 @@ Facility power is the sum of its processes.
 | Delete's question covers part of the field beside it | It takes the field's place in a narrow window, and shortens it in a wide one | There isn't room for both |
 | The label bar over a field ignores what is below it unless that is a single input | It lights up like a grid header | One rule for both |
 | Every kind of machine is a column in one row, however many there are | The columns wrap onto more lines | They would overflow a narrow window |
+| The panel stops at 1080 wide, with the page colour on either side | Its background fills the window; only its contents stop at 1080 | It looked like a drawing fault in a desktop window |
+| Tabs are above the page, always in line with it | On a Mac they are in the title bar, moved right when the window's buttons are in the way | It saves a title bar |
 | Everything is typed in by hand | Parts, machines and recipes can be imported from the game | It is hundreds of records |
 
 Known and left alone: amplification is all or nothing, though the game [boosts output by 25% to 100%](https://satisfactory.wiki.gg/wiki/Production_Amplifier) depending on how many slots are filled.

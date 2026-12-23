@@ -40,6 +40,44 @@ fn tabs_switch_and_deselect() {
 }
 
 #[test]
+fn dragging_the_window_by_a_tab_does_not_select_it() {
+    let mut window = Window::open(WIDE, FRAME_WORKS_PAGE);
+    // What `on_placement` and `on_window_event` pass on, which headless runs don't call.
+    let drag = |window: &mut Window, positions: &[(i32, i32)]| {
+        let state = &mut window.0.state.window_drag;
+        state.moved((100, 100));
+        state.press();
+        positions.iter().for_each(|&position| state.moved(position));
+    };
+    drag(&mut window, &[(105, 100)]);
+    window.click("Parts");
+    assert_eq!(window.app().page(), FRAME_WORKS_PAGE);
+
+    // There and back again.
+    drag(&mut window, &[(150, 100), (100, 100)]);
+    window.click("Parts");
+    assert_eq!(window.app().page(), FRAME_WORKS_PAGE);
+
+    // The keyboard doesn't care where the window has been.
+    while window.focus().as_deref() != Some("Parts") {
+        window.press(Key::Tab);
+    }
+    window.press(Key::Enter);
+    assert_eq!(window.app().page(), Page::Parts(None));
+
+    // A click that isn't quite still, as on a trackpad.
+    drag(&mut window, &[(102, 101), (104, 100)]);
+    window.click("Recipes");
+    assert_eq!(window.app().page(), Page::Recipes(None));
+
+    // The same distance is twice as many pixels on a sharper screen.
+    drag(&mut window, &[(108, 100)]);
+    assert!(!window.app().window_drag.is_drag(2.0));
+    drag(&mut window, &[(109, 100)]);
+    assert!(window.app().window_drag.is_drag(2.0));
+}
+
+#[test]
 fn the_title_follows_the_page_and_the_name() {
     let mut window = Window::open(WIDE, Page::Facilities(None));
     assert_eq!(window.app().title(), "Alignak - Facilities");
@@ -65,6 +103,44 @@ fn the_detail_is_beside_the_list_or_above_it() {
     // Narrow, but not taller than it is wide.
     let short = Window::open((600.0, 500.0), FRAME_WORKS_PAGE);
     assert!(short.place(&NAME.key()).unwrap().0 > short.place(&row).unwrap().0);
+}
+
+#[test]
+fn the_panel_reaches_the_edges_of_a_very_wide_window() {
+    let window = Window::open((2000.0, 860.0), FRAME_WORKS_PAGE);
+    let elements = window.0.elements();
+    let width = |key: &str| {
+        let is = |e: &&rune::ElementInfo| e.key.as_deref() == Some(key);
+        elements.iter().find(is).unwrap().rect[2]
+    };
+    assert_eq!(width("panel"), 2000.0);
+    assert_eq!(width("content"), 1080.0);
+}
+
+#[test]
+fn tabs_fit_beside_the_buttons_of_the_window() {
+    // Reaching as far as the buttons of a Mac window, or not drawn over the app.
+    for buttons in [73.0, 0.0] {
+        for width in [
+            360.0, 430.0, 600.0, 800.0, 885.0, 900.0, 1180.0, 1300.0, 2000.0,
+        ] {
+            let mut window = Window::open((width, 480.0), Page::Facilities(None));
+            window.0.set_titlebar_inset(buttons);
+            window.settle();
+            let elements = window.0.elements();
+            let rect = |key: &str| {
+                let is = |e: &&rune::ElementInfo| e.key.as_deref() == Some(key);
+                elements.iter().find(is).unwrap().rect
+            };
+            let [first, ..] = rect("Facilities");
+            let [last, _, last_width, _] = rect("Statistics");
+            assert!(first >= buttons, "{width}: {first}");
+            assert!(last + last_width <= width + 0.5, "{width}: {last}");
+            if width >= 1300.0 || buttons == 0.0 {
+                assert_eq!(first, rect("content")[0], "{width}");
+            }
+        }
+    }
 }
 
 #[test]

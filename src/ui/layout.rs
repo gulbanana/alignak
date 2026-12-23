@@ -11,8 +11,13 @@ use super::{facilities, gallery, machines, parts, recipes, statistics};
 use crate::app::{App, Import, LoadFailure, NAME, Page, Tab};
 use crate::model::query::Group;
 
-/// The widest the page gets, however large the window.
+/// The widest the content gets, however large the window. Backgrounds go on to the edges.
 const MAX_WIDTH: f32 = 1080.0;
+/// Room for every tab with its title. With less, they are only icons.
+const TITLED_TABS: f32 = 810.0;
+const TAB_ICON: f32 = 32.0;
+/// Between a Mac window's buttons and the first tab.
+const BUTTONS_GAP: f32 = 8.0;
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let theme = theme();
@@ -30,13 +35,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let content = match &app.load_failure {
         Some(failure) => load_failure(failure),
-        None => shell(&ui),
+        None => shell(&ui, tab_bar(&ui, width, cx.titlebar_inset())),
     };
     let window = col()
         .key("window")
         .w_full()
         .h_full()
-        .items_center()
         .fill(theme.page)
         .instant_changes()
         .on_button(App::on_button)
@@ -44,7 +48,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     rune_kit::root(window, ui.overlays.into_inner())
 }
 
-fn shell(ui: &Ui) -> El {
+fn shell(ui: &Ui, tabs: El) -> El {
     let page = if ui.app.gallery {
         gallery::view(ui)
     } else {
@@ -61,21 +65,44 @@ fn shell(ui: &Ui) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .padding(PADDING)
+        .items_center()
         .fill(theme().content)
-        .child(page);
+        .child(
+            col()
+                .key("content")
+                .w_full()
+                .max_w(MAX_WIDTH)
+                .grow(1.0)
+                .min_h(0.0)
+                .padding(PADDING)
+                .child(page),
+        );
     col()
         .w_full()
-        .max_w(MAX_WIDTH)
         .h_full()
-        .child(tab_bar(ui))
+        .child(tabs)
         .children(ui.app.save_error.as_deref().map(save_error))
         .children(import_bar(&ui.app.import))
         .child(panel)
 }
 
-fn tab_bar(ui: &Ui) -> El {
+/// The tabs, in line with the content unless the window's own buttons are in the way. `buttons` is
+/// how far those reach from the left: 0 where they aren't drawn over the app.
+fn tab_bar(ui: &Ui, width: f32, buttons: f32) -> El {
     let theme = theme();
+    let clear = if buttons > 0.0 {
+        buttons + BUTTONS_GAP
+    } else {
+        0.0
+    };
+    let left = ((width - MAX_WIDTH) / 2.0).max(clear);
+    let room = width - left;
+    let titled = !ui.narrow && room >= TITLED_TABS;
+    let padding = if titled {
+        PADDING
+    } else {
+        ((room / Tab::ALL.len() as f32 - TAB_ICON) / 2.0).clamp(0.0, PADDING)
+    };
     let tabs = Tab::ALL.into_iter().map(|tab| {
         let active = ui.app.page().tab() == tab;
         let picture = match tab {
@@ -90,23 +117,23 @@ fn tab_bar(ui: &Ui) -> El {
             .role("tab")
             .label(tab.title())
             .checked(active)
-            .on_press(move |app: &mut App, _: &mut Tx| app.go(tab.page()))
+            .on_press(move |app: &mut App, tx: &mut Tx| app.press_tab(tab, tx))
             .h_full()
-            .px(PADDING)
+            .px(padding)
             .gap(4.0)
             .center_y()
             .hover_fill(theme.content)
             .press_fill(theme.raised)
-            .child(ui.asset(picture, 32.0));
+            .child(ui.asset(picture, TAB_ICON));
         let button = if active {
             button.fill(theme.content)
         } else {
             button
         };
-        if ui.narrow {
-            button
-        } else {
+        if titled {
             button.child(words(tab.title(), LARGE, theme.text))
+        } else {
+            button
         }
     });
     row()
@@ -114,6 +141,7 @@ fn tab_bar(ui: &Ui) -> El {
         .role("tablist")
         .w_full()
         .h(TAB_BAR)
+        .pl(left)
         .children(tabs)
 }
 
@@ -144,12 +172,17 @@ fn notice(key: &str, message: &str) -> El {
 }
 
 fn bar(key: &str, message: &str) -> El {
-    row()
+    let message = row()
+        .w_full()
+        .max_w(MAX_WIDTH)
+        .px(PADDING)
+        .child(paragraph(message).color(Color::WHITE));
+    col()
         .key(key)
         .w_full()
-        .px(PADDING)
+        .items_center()
         .py(8.0)
-        .child(paragraph(message).color(Color::WHITE))
+        .child(message)
 }
 
 /// Shown instead of the app when there is a plan that can't be read.

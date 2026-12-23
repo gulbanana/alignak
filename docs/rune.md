@@ -59,6 +59,10 @@ fn view(s: &App, cx: &mut Cx<App>) -> El       // pure; runs again after a handl
 - Changes animate by default. `.instant_changes()` on the root turns that off for everything inside it *(tried)*.
 - `cx.web_focus()` makes every pressable element reachable with Tab and pressed by Return. `cx.focus_ring(..)` sets their ring. `cx.no_focus_rescue()` stops Rune moving focus to a neighbour when the focused element is removed, which could put the caret in an unrelated field *(tried)*.
 
+## The window's frame
+
+On a Mac, `Chrome::DEFAULT` draws the app under a transparent title bar: the traffic lights cover the top left of the view and the title is hidden *(tried)*. We keep that and put the tabs there. `Cx::titlebar_inset` says how far the lights reach, and is 0 in full screen and on Windows, which keeps its own title bar. Keep `drag_regions: false`: macOS then moves the window from anywhere in its title bar's height, tabs included, and clicks still reach them. So does the release after a drag, which `App::press_tab` ignores if the window moved more than a click might: `App::on_window_event` hears `Moved` in order with the mouse, whereas `on_placement` waits until the app is idle. With `true` only `.window_drag()` elements move it, and never by a pressable one such as a tab. Add `--chrome` to a headless render to draw where the lights will be; tests can use `rt.set_titlebar_inset(..)`.
+
 ## Layout traps
 
 It looks like flexbox, but the defaults differ.

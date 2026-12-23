@@ -5,7 +5,9 @@ use std::path::PathBuf;
 
 use rune::prefs::Prefs;
 use rune::task::{self, Reply};
-use rune::{FileDialogOptions, Key, KeyEvent, PointerButton, Tx, Waker, WindowPlacement};
+use rune::{
+    FileDialogOptions, Key, KeyEvent, PointerButton, Tx, Waker, WindowEvent, WindowPlacement,
+};
 use rune_kit::ComboboxState;
 use uuid::Uuid;
 
@@ -53,8 +55,42 @@ pub struct App {
     collapsed: BTreeSet<(Tab, String)>,
     prefs: Prefs,
     placement: Option<WindowPlacement>,
+    /// See [`App::press_tab`].
+    pub window_drag: WindowDrag,
     title: String,
     waker: Option<Waker>,
+}
+
+/// How far the window has moved since the mouse button last went down. Positions are in pixels.
+#[derive(Default)]
+pub struct WindowDrag {
+    position: Option<(i32, i32)>,
+    pressed_at: Option<(i32, i32)>,
+    /// The furthest it has been from `pressed_at`, so that dragging it back is still a drag.
+    furthest: f64,
+}
+
+impl WindowDrag {
+    /// A click may move the window this many points, as easily happens on a trackpad. It is also
+    /// how far Rune lets the pointer move in a click.
+    const SLOP: f64 = 4.0;
+
+    pub fn press(&mut self) {
+        self.pressed_at = self.position;
+        self.furthest = 0.0;
+    }
+
+    pub fn moved(&mut self, position: (i32, i32)) {
+        self.position = Some(position);
+        let (from_x, from_y) = *self.pressed_at.get_or_insert(position);
+        let (x, y) = (position.0 - from_x, position.1 - from_y);
+        self.furthest = self.furthest.max(f64::from(x).hypot(f64::from(y)));
+    }
+
+    /// Whether it was more than a click, on a screen with this many pixels to a point.
+    pub fn is_drag(&self, scale: f64) -> bool {
+        self.furthest > Self::SLOP * scale
+    }
 }
 
 /// An import from the game. Its result shows until the user goes to another page.
@@ -134,6 +170,7 @@ impl App {
             collapsed: collapsed.collect(),
             prefs,
             placement: None,
+            window_drag: WindowDrag::default(),
             title: String::new(),
             waker: None,
         }
@@ -214,6 +251,16 @@ impl App {
             self.history.back.push(self.page);
             self.history.forward.clear();
             self.page = page;
+        }
+    }
+
+    /// Shows a tab's page, unless this is the end of dragging the window by the tab. macOS does
+    /// that dragging itself, and the tab still gets its press.
+    pub fn press_tab(&mut self, tab: Tab, tx: &mut Tx) {
+        let by_mouse = tx.press_point().is_some();
+        let scale = self.placement.map_or(1.0, |placement| placement.scale);
+        if !(by_mouse && self.window_drag.is_drag(scale)) {
+            self.go(tab.page());
         }
     }
 
@@ -539,8 +586,24 @@ impl App {
     }
 
     pub fn on_placement(&mut self, placement: WindowPlacement, _tx: &mut Tx) -> bool {
+        // The first of these is the only word of where the window opened.
+        self.window_drag.moved(placement.position);
         if !placement.minimized && !placement.full_screen {
             self.placement = Some(placement);
+        }
+        false
+    }
+
+    /// Only watches. Unlike `on_placement`, this hears of a move before the button is released.
+    pub fn on_window_event(&mut self, event: &WindowEvent, _tx: &mut Tx) -> bool {
+        match event {
+            WindowEvent::PointerButton {
+                button: PointerButton::Primary,
+                pressed: true,
+                ..
+            } => self.window_drag.press(),
+            &WindowEvent::Moved { x, y } => self.window_drag.moved((x, y)),
+            _ => {}
         }
         false
     }

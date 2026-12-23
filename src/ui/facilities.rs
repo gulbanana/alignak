@@ -562,7 +562,7 @@ mod tests {
             let window = Window::open_plan(plan, size, Page::Facilities(Some(facility)));
             let margin = 16.0 + (size.0 - 1080.0).max(0.0) / 2.0;
             let elements = window.0.elements().into_iter();
-            for element in elements.filter(|element| element.path.contains("/panel/")) {
+            for element in elements.filter(|element| element.path.contains("/panel/content/")) {
                 let [x, _, width, _] = element.rect;
                 let right = x + width;
                 assert!(right <= size.0 - margin + 0.5, "{size:?} {}", element.path);

@@ -11,7 +11,7 @@ mod ui;
 
 use rune::dirs::AppDirs;
 use rune::prefs::Prefs;
-use rune::{AppSpec, WindowPlacement};
+use rune::{AppSpec, Chrome, ColorScheme, WindowPlacement};
 
 use app::{App, Import, LoadFailure, NAME, Page, Tab};
 use fixtures::byproduct::MAKE_PLASTIC;
@@ -27,6 +27,9 @@ use ui::assets::Asset;
 const APP_ID: &str = "alignak";
 
 const ICON: &[u8] = include_bytes!("../packaging/alignak.png");
+
+/// From the window's top and left edges to its buttons, on a Mac.
+const BUTTONS_TOP: f32 = (ui::theme::TAB_BAR - Chrome::TRAFFIC_LIGHT) / 2.0;
 
 type Scene = (&'static str, fn(&mut App));
 
@@ -114,8 +117,19 @@ fn window(placement: Option<WindowPlacement>) -> rune::App<App> {
         poll: Some(App::poll),
         ..AppSpec::without_init(NAME, (1180.0, 860.0), ui::layout::view)
     })
+    // On a Mac the tab bar is the title bar, with the window's buttons centred in its height.
+    // Other systems ignore this and keep their own title bar.
+    .chrome(Chrome {
+        full_size_content: true,
+        traffic_lights: Some((BUTTONS_TOP, BUTTONS_TOP)),
+        // So that dragging a tab moves the window too.
+        drag_regions: false,
+    })
+    // The app is always dark, so its frame is too.
+    .color_scheme(ColorScheme::Dark)
     .on_key_capture(App::on_key)
     .on_placement(App::on_placement)
+    .on_window_event(App::on_window_event)
     .on_quit(App::on_quit);
     match placement {
         Some(placement) => window.window_placement(placement),
