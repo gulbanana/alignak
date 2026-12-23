@@ -599,15 +599,20 @@ impl Grid<'_> {
         cells: impl IntoIterator<Item = El>,
     ) -> Self {
         let key = format!("{record:?}");
+        let add = format!("{}-add", self.key);
         let button = small_button(
             &format!("{key}-remove"),
             remove,
             Glyph::Minus,
             ROW_BUTTON,
-            move |app, _| {
+            move |app, tx| {
                 app.edit(Edit::Delete(record));
                 // The button had focus, and Rune doesn't report losing it by being removed.
-                app.focused_grid = None;
+                if tx.focus_visible() {
+                    tx.focus(&add, true);
+                } else {
+                    app.focused_grid = None;
+                }
             },
         );
         let row = self.line().key(key).children(cells).child(button);

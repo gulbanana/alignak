@@ -285,6 +285,76 @@ fn quitting_saves_what_is_being_typed() {
     assert_eq!(saved.facilities[&id].name, "Mill");
 }
 
+/// Windows asks the app to quit before a shutdown, which something else may then refuse.
+#[test]
+fn edits_after_a_cancelled_shutdown_are_saved() {
+    let folder = std::env::temp_dir().join(format!("alignak-cancel-{}", std::process::id()));
+    let path = folder.join("alignak.db");
+    let mut app = App::new(store::load(&path).unwrap(), Prefs::memory());
+    app.saver = Saver::new(&path, |result| result.unwrap());
+    let mut window = Window::show(app, WIDE);
+    window.click("add");
+    // `request_quit` only works once here, but on Windows a refused quit can be followed by another.
+    window.0.state.finish();
+    window.click(Tab::Parts.title());
+    window.click("add");
+    window.0.state.finish();
+    let saved = store::load(&path).unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(saved, window.app().plan);
+    assert_eq!((saved.facilities.len(), saved.parts.len()), (1, 1));
+}
+
+#[test]
+fn switching_to_another_app_applies_the_draft() {
+    let mut window = Window::open(WIDE, FRAME_WORKS_PAGE);
+    window.0.window_focus(true);
+    window.click_field(NAME);
+    window.retype("Mill");
+    window.0.window_focus(false);
+    window.settle();
+    assert_eq!(name(&window), "Mill");
+    // Coming back, typing carries on where it was.
+    window.0.window_focus(true);
+    window.type_text("X");
+    window.press(Key::Tab);
+    assert_eq!(name(&window), "MillX");
+}
+
+#[test]
+fn tab_closes_a_dropdown() {
+    for shift in [false, true] {
+        let mut window = gallery();
+        window.click("gallery-source-trigger");
+        let mods = Mods {
+            shift,
+            ..Mods::NONE
+        };
+        window.chord(Key::Tab, mods);
+        assert!(!window.has(&option("gallery-source", DEPOT)));
+        assert_eq!(window.focus().as_deref(), Some("gallery-source-box"));
+        window.chord(Key::Tab, mods);
+        assert_ne!(window.focus().as_deref(), Some("gallery-source-box"));
+    }
+}
+
+#[test]
+fn removing_a_row_with_the_keyboard_keeps_focus_in_the_grid() {
+    let mut window = Window::open(WIDE, FRAME_WORKS_PAGE);
+    let run = process(FRAME_WORKS, 0);
+    let remove = format!("{:?}-remove", Record::Process(FRAME_WORKS, run));
+    window.click_field(FieldId::ProcessShards(FRAME_WORKS, run));
+    while window.focus().as_deref() != Some(&*remove) {
+        window.press(Key::Tab);
+    }
+    window.press(Key::Enter);
+    assert_eq!(
+        window.app().plan.facilities[&FRAME_WORKS].processes.len(),
+        2
+    );
+    assert_eq!(window.focus().as_deref(), Some("process-add"));
+}
+
 #[test]
 fn a_failed_save_shows_until_one_succeeds() {
     let mut window = Window::open(WIDE, Page::Statistics);

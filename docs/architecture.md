@@ -140,7 +140,7 @@ The selection is part of the page, so going somewhere is one assignment, and goi
 
 Every edit goes through one method, `App::edit(Edit)`, which applies it, hands the changes to the saver, and deselects anything it deleted. Every change of page goes through `App::go(Page)`, which first commits the draft, then closes the menu and resets the delete prompt. Deselecting something deleted replaces the page and adds no history.
 
-`App::finish` is where every quit ends: it commits the draft, finishes the saver and writes the settings.
+`App::finish` is where every quit ends: it commits the draft, flushes the saver and writes the settings. The app must still work afterwards: Windows runs `on_quit` before a shutdown that can be cancelled.
 
 Pages and widgets get a `Ui`, which holds the `App`, whether the layout is narrow, and the open dropdowns. The widgets are methods on it.
 
@@ -150,7 +150,7 @@ Collapsed groups and window placement go in `Prefs` because they belong to this 
 
 `FieldId` names every text or number that can be typed, for example `FieldId::ProcessMachines(FacilityId, ProcessId)`. It has two pure functions, both tested without a UI: `shown`, the text it shows for a plan, and `parse`, the `Edit` that some text means, if any.
 
-All fields share one `Draft { field, edit: TextEdit }`. An idle field shows the plan's value. Typing makes it the draft. The one before is kept until focus has finished moving, for the reason given in `rune.md`. Enter or losing focus commits, and Escape discards. Text that hasn't changed is never an edit, so tabbing through a rate shown as 33.333 doesn't round it. `docs/reference/shared_draft.rs` is the working version, including dropdowns that share one state in the same way. The spike clears `draft` directly; the real one turns it into an `Edit`. Dropdowns are identified by a key instead, and their choices go straight to `App::edit`.
+All fields share one `Draft { field, edit: TextEdit }`. An idle field shows the plan's value. Typing makes it the draft. The one before is kept until focus has finished moving, for the reason given in `rune.md`. Enter or losing focus commits, and Escape discards. Switching to another app applies the text but leaves the field as it was. Text that hasn't changed is never an edit, so tabbing through a rate shown as 33.333 doesn't round it. `docs/reference/shared_draft.rs` is the working version, including dropdowns that share one state in the same way. The spike clears `draft` directly; the real one turns it into an `Edit`. Dropdowns are identified by a key instead, and their choices go straight to `App::edit`.
 
 This is why no page needs a form object that could disagree with the plan.
 
@@ -169,7 +169,7 @@ impl Saver {
     pub fn new(path: &Path, on_save: impl Fn(Result<(), String>) + Send + 'static) -> Self;
     pub fn none() -> Self;                            // saves nothing
     pub fn save(&self, plan: &Plan, changes: Changes);
-    pub fn finish(&mut self);                         // saves now and waits; dropping does too
+    pub fn flush(&self);                              // saves now and waits; dropping does too
 }
 ```
 
@@ -186,7 +186,7 @@ Only one copy of the app may run, because two would each hold a plan in memory a
 - **Use `INSERT .. ON CONFLICT (id) DO UPDATE`, never `INSERT OR REPLACE`.** Replacing deletes the old row first, which cascades and silently deletes a recipe's items or a facility's processes *(tried)*.
 - The writer opens the file for each save. A connection kept open would go on writing to a file that had been moved or deleted, and report success.
 - Set `PRAGMA foreign_keys = ON` for the connection, and `PRAGMA defer_foreign_keys = ON` inside each transaction so that rows can be written in any order *(tried)*. The keys then act as a check: if an edit forgets to report a change, the save fails loudly.
-- On quit, `App::on_quit` first commits the draft, so that a value still being typed isn't lost. It then closes the channel and joins the thread, which saves at once *(tried)*.
+- On quit, `App::on_quit` first commits the draft, so that a value still being typed isn't lost. It then flushes the saver, which saves at once and carries on, because the app may too.
 - If a save fails, even by panicking, keep the changes and try again with the next edit and on quit. A database locked by another program fails after about 5 seconds, so quitting can take that long. The writer reports success and failure through a callback, so it needs to know nothing about Rune.
 - While the last save has failed, show a bar under the tabs, on every page: "Couldn't save: {reason}. Your changes will be saved when this is fixed." White on `#B32121`, the red Akycha used for errors. It goes when a save succeeds.
 

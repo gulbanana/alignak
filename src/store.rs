@@ -466,15 +466,19 @@ impl FromSql for Count {
     }
 }
 
-/// Saves the plan in the background, once the edits pause. Dropping it finishes.
-pub struct Saver(Option<(Sender<Snapshot>, JoinHandle<()>)>);
+/// Saves the plan in the background, once the edits pause. Dropping it saves what is left.
+pub struct Saver(Option<(Sender<Message>, JoinHandle<()>)>);
 
-/// The plan after some edits, and what they changed.
-type Snapshot = (Plan, Changes);
+enum Message {
+    /// The plan after some edits, and what they changed.
+    Save(Plan, Changes),
+    /// Save now. The sender is dropped once that is done.
+    Flush(Sender<()>),
+}
 
 impl Saver {
     /// `on_save` hears of every save and every failure, on the writer's thread. It must not wait
-    /// for the thread that calls [`finish`](Self::finish), which is itself waiting.
+    /// for the thread that calls [`flush`](Self::flush), which is itself waiting.
     pub fn new(path: &Path, on_save: impl Fn(Result<(), String>) + Send + 'static) -> Self {
         let path = path.to_owned();
         let write = move |plan: &Plan, changes: &Changes| {
@@ -493,38 +497,42 @@ impl Saver {
         write: impl Fn(&Plan, &Changes) -> Result<(), String> + Send + 'static,
         on_save: impl Fn(Result<(), String>) + Send + 'static,
     ) -> Self {
-        let (edits, received) = mpsc::channel();
+        let (messages, received) = mpsc::channel();
         let thread = thread::spawn(move || run(&received, quiet, write, on_save));
-        Self(Some((edits, thread)))
+        Self(Some((messages, thread)))
     }
 
     /// Sends a copy of the plan to be saved, and returns at once.
     pub fn save(&self, plan: &Plan, changes: Changes) {
-        if let Some((edits, _)) = &self.0
+        if let Some((messages, _)) = &self.0
             && !changes.is_empty()
         {
             // Only a panic in `on_save` ends the thread early.
-            let _ = edits.send((plan.clone(), changes));
+            let _ = messages.send(Message::Save(plan.clone(), changes));
         }
     }
 
-    /// Saves whatever is outstanding now, and waits for it. Later edits are not saved.
-    pub fn finish(&mut self) {
-        if let Some((edits, thread)) = self.0.take() {
-            drop(edits);
-            let _ = thread.join();
+    /// Saves whatever is outstanding now, and waits for it. Later edits are saved as usual.
+    pub fn flush(&self) {
+        if let Some((messages, _)) = &self.0 {
+            let (done, wait) = mpsc::channel();
+            let _ = messages.send(Message::Flush(done));
+            let _ = wait.recv();
         }
     }
 }
 
 impl Drop for Saver {
     fn drop(&mut self) {
-        self.finish();
+        if let Some((messages, thread)) = self.0.take() {
+            drop(messages);
+            let _ = thread.join();
+        }
     }
 }
 
 fn run(
-    edits: &Receiver<Snapshot>,
+    messages: &Receiver<Message>,
     quiet: Duration,
     write: impl Fn(&Plan, &Changes) -> Result<(), String>,
     on_save: impl Fn(Result<(), String>),
@@ -534,22 +542,34 @@ fn run(
     let mut open = true;
     while open {
         // After a failure this waits too, because only an edit or quitting is worth another try.
-        let mut next = edits.recv().map_err(|_| RecvTimeoutError::Disconnected);
-        while let Ok((newer, changes)) = next {
-            plan = newer;
-            unsaved.merge(changes);
-            next = edits.recv_timeout(quiet);
+        let mut next = messages.recv().map_err(|_| RecvTimeoutError::Disconnected);
+        let mut flushing = None;
+        loop {
+            match next {
+                Ok(Message::Save(newer, changes)) => {
+                    plan = newer;
+                    unsaved.merge(changes);
+                    next = messages.recv_timeout(quiet);
+                }
+                Ok(Message::Flush(done)) => {
+                    flushing = Some(done);
+                    break;
+                }
+                Err(error) => {
+                    open = error == RecvTimeoutError::Timeout;
+                    break;
+                }
+            }
         }
-        open = next == Err(RecvTimeoutError::Timeout);
-        if unsaved.is_empty() {
-            continue;
+        if !unsaved.is_empty() {
+            let saved = catch_unwind(AssertUnwindSafe(|| write(&plan, &unsaved)))
+                .unwrap_or_else(|_| Err("something went wrong in Alignak".into()));
+            if saved.is_ok() {
+                unsaved = Changes::default();
+            }
+            on_save(saved);
         }
-        let saved = catch_unwind(AssertUnwindSafe(|| write(&plan, &unsaved)))
-            .unwrap_or_else(|_| Err("something went wrong in Alignak".into()));
-        if saved.is_ok() {
-            unsaved = Changes::default();
-        }
-        on_save(saved);
+        drop(flushing);
     }
 }
 
@@ -729,12 +749,12 @@ mod tests {
     fn edits_can_be_saved_together() {
         for (name, mut plan) in fixtures::all() {
             let folder = Folder::with(&plan);
-            let (mut saver, reported) = saver(&folder.db(), NEVER);
+            let (saver, reported) = saver(&folder.db(), NEVER);
             for edit in fixtures::every_edit(&plan) {
                 let changes = plan.apply(edit).unwrap();
                 saver.save(&plan, changes);
             }
-            saver.finish();
+            drop(saver);
             assert_eq!(reported.iter().collect::<Vec<_>>(), [Ok(())], "{name}");
             assert_eq!(load(&folder.db()).unwrap(), plan, "{name}");
         }
@@ -839,24 +859,39 @@ mod tests {
     fn a_burst_is_saved_once_when_finishing() {
         let mut plan = fixtures::main::plan();
         let folder = Folder::with(&plan);
-        let (mut saver, reported) = saver(&folder.db(), NEVER);
+        let (saver, reported) = saver(&folder.db(), NEVER);
         for n in 0..50 {
             let changes = rename(&mut plan, &format!("name {n}"));
             saver.save(&plan, changes);
         }
-        saver.finish();
-        saver.finish();
+        drop(saver);
         assert_eq!(reported.iter().collect::<Vec<_>>(), [Ok(())]);
         assert_eq!(load(&folder.db()).unwrap(), plan);
         assert_eq!(folder.files(), ["alignak.db"]);
     }
 
     #[test]
+    fn a_flush_saves_now_and_later_edits_still_save() {
+        let mut plan = fixtures::main::plan();
+        let folder = Folder::with(&plan);
+        let (saver, reported) = saver(&folder.db(), NEVER);
+        saver.flush();
+        for name in ["one", "two"] {
+            let changes = rename(&mut plan, name);
+            saver.save(&plan, changes);
+            saver.flush();
+            assert_eq!(reported.try_recv(), Ok(Ok(())));
+            assert_eq!(load(&folder.db()).unwrap(), plan);
+        }
+        assert!(reported.try_recv().is_err());
+    }
+
+    #[test]
     fn no_changes_save_nothing() {
         let folder = Folder::with(&Plan::default());
-        let (mut saver, reported) = saver(&folder.db(), Duration::ZERO);
+        let (saver, reported) = saver(&folder.db(), Duration::ZERO);
         saver.save(&fixtures::main::plan(), Changes::default());
-        saver.finish();
+        drop(saver);
         assert_eq!(reported.iter().count(), 0);
         Saver::none().save(&fixtures::main::plan(), Changes::default());
     }
@@ -885,7 +920,7 @@ mod tests {
         for fixed in [true, false] {
             let mut plan = fixtures::main::plan();
             let folder = Folder::with(&plan);
-            let (mut saver, reported) = saver(&folder.db(), Duration::from_millis(1));
+            let (saver, reported) = saver(&folder.db(), Duration::from_millis(1));
             let elsewhere = folder.0.join("elsewhere");
             fs::rename(folder.db(), &elsewhere).unwrap();
             let changes = rename(&mut plan, "kept");
@@ -895,7 +930,7 @@ mod tests {
             if fixed {
                 fs::rename(&elsewhere, folder.db()).unwrap();
             }
-            saver.finish();
+            drop(saver);
             let last: Vec<_> = reported.iter().map(|saved| saved.is_ok()).collect();
             assert_eq!(last, [fixed]);
             if fixed {
@@ -911,7 +946,7 @@ mod tests {
             1 => panic!("on purpose"),
             _ => Ok(()),
         };
-        let mut saver = Saver::start(Duration::from_millis(1), write, move |saved| {
+        let saver = Saver::start(Duration::from_millis(1), write, move |saved| {
             reports.send(saved).unwrap();
         });
         let mut plan = Plan::default();
@@ -920,7 +955,7 @@ mod tests {
             saver.save(&plan, changes);
             assert_eq!(reported.recv_timeout(PATIENCE).unwrap().is_ok(), ok);
         }
-        saver.finish();
+        drop(saver);
         assert_eq!(reported.iter().count(), 0);
     }
 }

@@ -139,7 +139,7 @@ fn transfers(ui: &Ui, facility: FacilityId, end: End) -> El {
         ),
     };
     let (quantity, widths) = if ui.narrow {
-        ("Per minute", [88.0, 116.0])
+        ("Per minute", [92.0, 112.0])
     } else {
         ("Quantity (per minute)", [170.0, 150.0])
     };

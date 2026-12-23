@@ -286,6 +286,14 @@ impl App {
         }
     }
 
+    /// Hears that a field stopped getting keys, perhaps because the user went to another app. The
+    /// rest of the page should then be right, but the field keeps its text and caret.
+    pub fn focus_lost(&mut self, field: FieldId) {
+        if self.live_draft(field).is_some() {
+            self.apply_draft();
+        }
+    }
+
     /// The draft, if it is for this field and still being edited.
     pub fn live_draft(&self, field: FieldId) -> Option<&Draft> {
         self.draft
@@ -330,12 +338,13 @@ impl App {
         })
     }
 
-    /// Keeps what must outlive the app. Everything that quits ends here.
+    /// Keeps what must outlive the app. Everything that quits ends here, but the app may carry on:
+    /// Windows asks it to quit before a shutdown that can still be cancelled.
     ///
     /// Settings are only written now, so that dragging the window never touches the disk.
     pub fn finish(&mut self) {
         self.commit_draft();
-        self.saver.finish();
+        self.saver.flush();
         let collapsed: Vec<_> = self
             .collapsed
             .iter()
@@ -393,8 +402,17 @@ impl App {
         changed
     }
 
-    /// Back and forward from the keyboard, even while typing.
+    /// Keys that work wherever focus is: back, forward, and Tab in a dropdown.
     pub fn on_key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+        // Otherwise Tab would move focus behind an open dropdown, which nothing could then close.
+        if event.key == Key::Tab
+            && let Some(menu) = &mut self.menu
+            && menu.state.is_open()
+        {
+            menu.state.close();
+            tx.focus(format!("{}-box", menu.key), true);
+            return true;
+        }
         let mods = event.mods;
         let (back, forward) = if tx.key_platform().mac() {
             let plain = !mods.shift && !mods.alt && !mods.ctrl;

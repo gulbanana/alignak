@@ -89,7 +89,7 @@ A half-filled transfer therefore counts towards the balance but adds no icon.
 
 ## Controls
 
-- **Text and number fields** commit on Enter or when they lose focus. A number that isn't valid is discarded and the old value returns.
+- **Text and number fields** commit on Enter, when they lose focus, or when the user switches to another app. A number that isn't valid is discarded and the old value returns.
 - **Numbers:** ignore spaces and commas, so `1,200` is 1200. Megawatts, shards and augmenters are whole numbers. Only megawatts may be negative. Infinity and NaN are never valid, though Rust parses both.
 - **Dropdowns** show the chosen item, with an icon for parts, machines and recipes. A recipe's icon is the first of its output icons. A choice can be changed but not cleared.
 - **Grids** are an orange header over rows of fields, with `+` in the header and `-` on each row. Hovering or focusing anything inside turns the header to the secondary colour. Computed grids have orange text on the panel colour, no buttons, and sit 4 points below the grid they explain. Other blocks are 24 apart.

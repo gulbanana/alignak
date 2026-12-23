@@ -202,6 +202,7 @@ impl Ui<'_> {
             .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
                 app.focus_moved(field, focused);
             })
+            .on_focus_lost(move |app: &mut App, _: &mut Tx| app.focus_lost(field))
     }
 }
 

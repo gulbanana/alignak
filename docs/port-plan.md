@@ -116,7 +116,7 @@ Notes for the pages:
 - Dropdowns take a key that is unique in the window, the current choice, a closure listing the choices, and a closure turning one into an `Edit`. Anything implementing `Choice` can be offered; `SPECIAL_OUTPUTS` lists those choices.
 - Change the plan with `app.edit(..)`, the page with `app.go(..)`, and make IDs with `app::new_id()`.
 - Tests use `ui/testing.rs`: `Window::open(WIDE, page)`, then `click`, `click_field`, `retype`, `press` and so on, with strict keys on. Keys come from `FieldId::key()`, `Page::key()`, and `option(dropdown, choice)`. A dropdown's trigger is `{key}-trigger`, and a row's `-` is `{record:?}-remove`.
-- `App::finish` runs from `App::on_quit`, commits the draft and finishes the saver. `rune::App::run` never returns, so nothing can be done after it.
+- `App::finish` runs from `App::on_quit`, commits the draft and flushes the saver. `rune::App::run` never returns, so nothing can be done after it.
 
 ### 4. Parts and Machines: done
 
@@ -169,6 +169,7 @@ Done from the Mac: the icon, the hidden console, packaging settings, and a type 
 - Text, scaling at 100% and 150%, and moving between screens of different scale.
 - Dropdowns, tooltips, the file dialog for icons, and Alt+Left, Alt+Right and the mouse's back and forward buttons.
 - Saving, then closing with the window's button straight after typing. `alignak.db` should be in the app's folder under `%APPDATA%`, and the text should be there on the next start.
+- Shutting Windows down, cancelling because another app objects, then editing: later edits must still be saved.
 - Starting a second copy, which should bring the first one's window forward and exit.
 - `cargo build --release`: no console, and the icon in Explorer and on the taskbar.
 - `rune bundle --format win-zip`.
