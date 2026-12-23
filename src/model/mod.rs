@@ -188,6 +188,11 @@ impl Process {
     pub fn runs(&self) -> f64 {
         self.machines + 0.5 * f64::from(self.shards)
     }
+
+    /// How many machines to build, counting an underclocked one as a whole one.
+    pub fn whole_machines(&self) -> u64 {
+        self.machines.ceil() as u64
+    }
 }
 
 impl Plan {

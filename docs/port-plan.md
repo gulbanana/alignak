@@ -128,8 +128,8 @@ Done when: adding, editing, deleting and collapsing work through the headless ru
 
 Notes for phases 5 and 6:
 
-- `ui/rows.rs` has whole list rows: `ui.recipe_row(id)` is what the Recipes page passes to `ui.list(..)`, as Parts does with `ui.part_row(id)`.
-- For a facility row, pass `ui.icon_strip(&facility_inputs(..), &facility_outputs(..), selected)` to `two_lines(name, power, icons, corner)`, with the notes as `corner`, and wrap it in `ui.list_row(..)`. `corner` gets the width the icons leave, so give long notes `.shrink()`. A long run of outputs is clipped, not scrolled.
+- `ui/rows.rs` has whole list rows: `ui.recipe_row(id)` is what the Recipes page passes to `ui.list(..)`, as Parts does with `ui.part_row(id, summary)`.
+- For a facility row, pass `ui.icon_strip(&facility_inputs(..), &facility_outputs(..), selected)` to `two_lines(name, power, icons, corner)`, with the notes as `corner`, and wrap it in `ui.list_row(..)`. The icons give way to `corner`, so long notes must be able to shrink, as in `facility_row`. A long run of outputs is clipped, not scrolled.
 - `share(content)` gives things in a row equal widths. `ui.beside_delete(record, field)` puts Delete beside a field, and `ui.portrait(record, icon, fields)` is the icon with fields to its right. `layout::alert(key, message)` is a red bar.
 - `App::pick_icon` opens the dialog, `Icons::import` reads the file on a background thread, and `App::poll` collects the result.
 - In tests, `Window::open_plan(plan, size, page)` opens another fixture, and `window.choose_file(path)` answers the file dialog. The same recipe can be linked twice on a page, so click `recipes/{key}` or `used-in/{key}`.

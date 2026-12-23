@@ -3,46 +3,51 @@
 use rune::{El, col, row};
 
 use super::Ui;
-use super::theme::{BODY, FIELD, LARGE, theme, words};
+use super::theme::{BODY, FIELD, theme, words};
 use super::widgets::{Glyph, glyph};
 use crate::app::Page;
 use crate::model::balance::balance;
-use crate::model::format::usage;
+use crate::model::format::{quantity, usage};
 use crate::model::power::facility_power;
 use crate::model::query::{
-    Icon, RowIcon, facility_inputs, facility_outputs, recipe_inputs, recipe_machine, recipe_outputs,
+    Icon, PartSummary, RowIcon, facility_inputs, facility_outputs, recipe_inputs, recipe_machine,
+    recipe_outputs,
 };
 use crate::model::{FacilityId, MachineId, PartId, RecipeId};
 
-/// Icons in recipe and facility rows.
+/// Icons in rows.
 const SMALL_ICON: f32 = 32.0;
-/// Icons in part and machine rows.
-const LARGE_ICON: f32 = 64.0;
 /// How many inputs show without scrolling.
 const INPUTS: usize = 4;
 
 impl Ui<'_> {
-    pub fn part_row(&self, id: PartId) -> El {
+    /// The part and the machines that make it, under how much of it is made.
+    pub fn part_row(&self, id: PartId, summary: Option<&PartSummary>) -> El {
         let name = &self.app.plan.parts[&id].name;
-        self.large_row(Page::Parts(Some(id)), Icon::Part(id), name)
+        let made = summary.map_or(0.0, |summary| summary.made);
+        let made = match quantity(made) {
+            none if none == "0" => String::new(),
+            made => format!("{made} / min"),
+        };
+        let machines = summary.into_iter().flat_map(|summary| &summary.machines);
+        let machines = machines.map(|&id| self.icon(Icon::Machine(id), SMALL_ICON));
+        let icon = self.icon(Icon::Part(id), SMALL_ICON);
+        let content = two_lines(name, &made, icon, row().children(machines));
+        self.list_row(Page::Parts(Some(id)), name, content)
     }
 
-    pub fn machine_row(&self, id: MachineId) -> El {
-        let name = &self.app.plan.machines[&id].name;
-        self.large_row(Page::Machines(Some(id)), Icon::Machine(id), name)
-    }
-
-    fn large_row(&self, page: Page, icon: Icon, name: &str) -> El {
-        let content = row()
-            .w_full()
-            .px(8.0)
-            // The row's border is drawn over its bottom edge.
-            .pb(2.0)
-            .gap(8.0)
-            .center_y()
-            .child(self.icon(icon, LARGE_ICON))
-            .child(words(name, LARGE, theme().text).shrink());
-        self.list_row(page, name, content)
+    /// The machine and how many of it are in use.
+    pub fn machine_row(&self, id: MachineId, in_use: u64) -> El {
+        let machine = &self.app.plan.machines[&id];
+        let count = match in_use {
+            0 => String::new(),
+            count => format!("{count} in use"),
+        };
+        let count = words(&count, BODY, theme().text_sub);
+        let power = usage(machine.megawatts.into());
+        let icon = self.icon(Icon::Machine(id), SMALL_ICON);
+        let content = two_lines(&machine.name, &power, icon, count);
+        self.list_row(Page::Machines(Some(id)), &machine.name, content)
     }
 
     pub fn recipe_row(&self, id: RecipeId) -> El {
@@ -72,7 +77,13 @@ impl Ui<'_> {
             page == self.app.page(),
         );
         let power = usage(facility_power(plan, id));
-        let notes = words(&facility.notes, BODY, theme().text_sub).shrink();
+        // Notes get the width that the icons leave.
+        let notes = row()
+            .grow(1.0)
+            .flex_basis(0.0)
+            .min_w(FIELD)
+            .justify_end()
+            .child(words(&facility.notes, BODY, theme().text_sub).shrink());
         let content = two_lines(&facility.name, &power, icons, notes);
         let row = self.list_row(page, &facility.name, content);
         if balance.missing.is_empty() {
@@ -125,7 +136,8 @@ impl Ui<'_> {
     }
 }
 
-/// A name with its cost on the right, above icons with something else on the right.
+/// A name with its cost on the right, above icons with something else on the right. The icons give
+/// way to that unless it can shrink.
 pub fn two_lines(name: &str, cost: &str, icons: El, corner: El) -> El {
     let theme = theme();
     let line = |height, left: El, right: El| {
@@ -134,15 +146,10 @@ pub fn two_lines(name: &str, cost: &str, icons: El, corner: El) -> El {
             .h(height)
             .gap(8.0)
             .center_y()
+            .justify_between()
             .child(left)
             .child(right)
     };
-    let corner = row()
-        .grow(1.0)
-        .flex_basis(0.0)
-        .min_w(FIELD)
-        .justify_end()
-        .child(corner);
     col()
         .w_full()
         .px(8.0)
@@ -220,6 +227,28 @@ mod tests {
         let window = Window::open_plan(generator::plan(), WIDE, Page::Recipes(None));
         let shown = texts(&window, &row(generator::BURN_COAL));
         assert_eq!(shown, ["Coal Power", "+75.0 MW"]);
+    }
+
+    #[test]
+    fn parts_show_what_is_made_and_machines_how_many_are_used() {
+        let window = Window::open(WIDE, Page::Parts(None));
+        let shown = texts(&window, &Page::Parts(Some(IRON_PLATE)).key());
+        assert_eq!(shown, ["Iron Plate", "60 / min"]);
+        let window = Window::open(WIDE, Page::Machines(None));
+        let shown = texts(&window, &Page::Machines(Some(ASSEMBLER)).key());
+        assert_eq!(shown, ["Assembler", "15.0 MW", "8 in use"]);
+
+        // Nothing is made or used without facilities, and new items are in no recipe.
+        for (tab, expected) in [
+            (Page::Parts(None), "New Part"),
+            (Page::Machines(None), "New Machine"),
+        ] {
+            let mut window = Window::open_plan(Plan::default(), WIDE, tab);
+            window.click("add");
+            let shown = texts(&window, &window.app().page().key());
+            let shown: Vec<_> = shown.iter().filter(|text| !text.is_empty()).collect();
+            assert_eq!(shown, [expected]);
+        }
     }
 
     #[test]

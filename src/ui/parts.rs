@@ -7,10 +7,14 @@ use super::field::FieldId;
 use super::widgets::blocks;
 use crate::model::PartId;
 use crate::model::edit::Record;
-use crate::model::query::{Icon, grouped_parts, recipes_making, recipes_using};
+use crate::model::query::{Icon, grouped_parts, part_summaries, recipes_making, recipes_using};
 
 pub fn view(ui: &Ui, selected: Option<PartId>) -> El {
-    let list = ui.list(grouped_parts(&ui.app.plan), |id| ui.part_row(id));
+    let plan = &ui.app.plan;
+    let summaries = part_summaries(plan);
+    let list = ui.list(grouped_parts(plan), |id| {
+        ui.part_row(id, summaries.get(&id))
+    });
     ui.list_and_detail(list, selected.map(|id| detail(ui, id)))
 }
 

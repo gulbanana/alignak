@@ -3,7 +3,7 @@
 //! Text is compared without regard to case. Ties are broken by exact text between categories, and
 //! by ID between names.
 
-use super::balance::{Balance, Rates};
+use super::balance::{Balance, Rates, process_rates};
 use super::*;
 
 /// A run of list rows under one header.
@@ -109,6 +109,57 @@ pub fn recipes_on(plan: &Plan, machine: MachineId) -> Vec<RecipeId> {
     let mut ids = sorted_recipes(plan);
     ids.retain(|id| plan.recipes[id].machine == Some(machine));
     ids
+}
+
+/// What a part's row shows besides the part.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PartSummary {
+    /// Machines with a recipe for the part, as product or byproduct, in the order of the recipes.
+    pub machines: Vec<MachineId>,
+    /// How much all facilities make per minute, whatever they use of it.
+    pub made: f64,
+}
+
+/// Every part that a recipe makes. All at once, as going through the recipes for each row would be
+/// slow.
+pub fn part_summaries(plan: &Plan) -> BTreeMap<PartId, PartSummary> {
+    let mut summaries: BTreeMap<PartId, PartSummary> = BTreeMap::new();
+    for id in sorted_recipes(plan) {
+        let recipe = &plan.recipes[&id];
+        let Some(machine) = recipe.machine else {
+            continue;
+        };
+        let made = recipe
+            .items
+            .values()
+            .filter(|item| item.role != Role::Ingredient);
+        for part in made.filter_map(|item| item.part) {
+            let machines = &mut summaries.entry(part).or_default().machines;
+            if !machines.contains(&machine) {
+                machines.push(machine);
+            }
+        }
+    }
+    for process in plan.facilities.values().flat_map(|f| f.processes.values()) {
+        for (part, rate) in process_rates(plan, process) {
+            if rate > 0.0 {
+                summaries.entry(part).or_default().made += rate;
+            }
+        }
+    }
+    summaries
+}
+
+/// How many of each machine all facilities need. Each process is rounded up to whole machines.
+pub fn machines_in_use(plan: &Plan) -> BTreeMap<MachineId, u64> {
+    let mut counts: BTreeMap<MachineId, u64> = BTreeMap::new();
+    for process in plan.facilities.values().flat_map(|f| f.processes.values()) {
+        if let Some(machine) = plan.recipe_of(process).and_then(|recipe| recipe.machine) {
+            let count = counts.entry(machine).or_default();
+            *count = count.saturating_add(process.whole_machines());
+        }
+    }
+    counts
 }
 
 /// The parts a facility can send: what it receives and what its recipes make. Sorted.
@@ -412,6 +463,30 @@ mod tests {
             sorted_machines(&generator::plan()),
             [generator::COAL_GENERATOR, generator::WATER_EXTRACTOR]
         );
+    }
+
+    #[test]
+    fn summaries_of_parts() {
+        let summaries = part_summaries(&main::plan());
+        // Several recipes make screws on the same machine, which is shown once.
+        assert_eq!(summaries[&main::SCREWS].machines, [main::CONSTRUCTOR]);
+        // What is moved between facilities isn't counted again.
+        assert_eq!(summaries[&main::MODULAR_FRAME].made, 10.0);
+
+        let summaries = part_summaries(&generator::plan());
+        assert!(!summaries.contains_key(&generator::COAL));
+        assert_eq!(summaries[&generator::WATER].made, 600.0);
+
+        let summaries = part_summaries(&byproduct::plan());
+        assert_eq!(summaries[&byproduct::RESIDUE].machines.len(), 1);
+    }
+
+    #[test]
+    fn machines_are_counted_across_facilities() {
+        assert_eq!(machines_in_use(&main::plan())[&main::MINER], 4);
+        // 2.5 in one facility and 1 in another.
+        let counts = machines_in_use(&generator::plan());
+        assert_eq!(counts[&generator::COAL_GENERATOR], 4);
     }
 
     #[test]

@@ -38,19 +38,8 @@ pub fn balance(plan: &Plan, facility: FacilityId) -> Balance {
         }
     }
     for process in plan.processes(facility) {
-        let output = if process.amplified { 2.0 } else { 1.0 };
-        for item in plan
-            .recipe_of(process)
-            .into_iter()
-            .flat_map(|recipe| recipe.items.values())
-        {
-            if let Some(part) = item.part {
-                let factor = match item.role {
-                    Role::Ingredient => -1.0,
-                    Role::Product | Role::Byproduct => output,
-                };
-                net.add(part, factor * item.rate * process.runs());
-            }
+        for (part, rate) in process_rates(plan, process) {
+            net.add(part, rate);
         }
     }
 
@@ -65,6 +54,23 @@ pub fn balance(plan: &Plan, facility: FacilityId) -> Balance {
     balance
 }
 
+/// What a process makes, and what it uses as negative amounts. Per minute.
+pub(super) fn process_rates(plan: &Plan, process: &Process) -> impl Iterator<Item = (PartId, f64)> {
+    let output = if process.amplified { 2.0 } else { 1.0 };
+    let runs = process.runs();
+    let items = plan
+        .recipe_of(process)
+        .into_iter()
+        .flat_map(|recipe| recipe.items.values());
+    items.filter_map(move |item| {
+        let factor = match item.role {
+            Role::Ingredient => -1.0,
+            Role::Product | Role::Byproduct => output,
+        };
+        Some((item.part?, factor * item.rate * runs))
+    })
+}
+
 /// How many of each kind of machine to build, by heading, in the order they are first met. Each
 /// process is rounded up to whole machines.
 pub fn machine_counts(plan: &Plan, facility: FacilityId) -> Vec<(&str, u64)> {
@@ -73,7 +79,7 @@ pub fn machine_counts(plan: &Plan, facility: FacilityId) -> Vec<(&str, u64)> {
         let Some(machine) = plan.machine_of(process) else {
             continue;
         };
-        let count = process.machines.ceil() as u64;
+        let count = process.whole_machines();
         match counts
             .iter_mut()
             .find(|(title, _)| *title == machine.plural())

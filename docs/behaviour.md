@@ -21,7 +21,7 @@ Any reference can be empty: a recipe without a machine, an item without a part, 
 | text-sub | `#BFBFBF` | Costs, notes, unselected arrow |
 | good, bad | `#008000`, `#FF0000` | Generation and consumption in Statistics |
 
-Square corners throughout. Text is 16 points, 24 in statistics and part or machine rows, 20 in list headers. What can be clicked is in semibold capitals: 12 points, spaced 0.8 apart in tabs and 0.9 in large buttons. The symbols on small buttons are as heavy, with strokes of 2. Fields and rows are 32 high, grid headers 24, list headers and large buttons 30, the tab bar 32. Panel padding and the gap between panes are 16. Icons inside 32-point fields are 24, and in tabs 20.
+Square corners throughout. Text is 16 points, 24 in statistics, 20 in list headers. What can be clicked is in semibold capitals: 12 points, spaced 0.8 apart in tabs and 0.9 in large buttons. The symbols on small buttons are as heavy, with strokes of 2. Fields and rows are 32 high, grid headers 24, list headers and large buttons 30, the tab bar 32. Panel padding and the gap between panes are 16. Icons inside 32-point fields are 24, and in tabs 20.
 
 `docs/reference/facilities-wide.png` shows the result. Where an image and this document disagree, this document wins.
 
@@ -71,11 +71,14 @@ Compare text without regard to case, then break ties by ID so the order is stabl
 
 ### Rows
 
-- **Part, machine:** a 64-point icon and the name.
+All rows have two lines, with something at each corner. Where there is nothing to say, the corner is blank.
+
+- **Part:** name, then `{amount} / min` on the right: how much all facilities make together, whatever they use of it. Below, its icon, with the machines that make it on the right.
+- **Machine:** name, then its power on the right. Below, its icon, with `{count} in use` on the right, for all facilities, each process rounded up.
 - **Recipe:** name, then the machine's power on the right, written as for a facility (blank without a machine). Below, ingredient icons, an arrow and product icons, with the machine's icon on the right.
 - **Facility:** name, then power on the right. Below, input icons, an arrow and output icons, with notes on the right. If anything is missing the whole row has the secondary background, even when selected.
 
-Icons in recipe and facility rows are 32 points and show the rate as a tooltip. Input icons scroll sideways past four.
+Icons are 32 points. Those in recipe and facility rows show the rate as a tooltip. Input icons scroll sideways past four.
 
 **Which icons appear**
 
@@ -206,6 +209,7 @@ Facility power is the sum of its processes.
 | Tabs are above the page, always in line with it | On a Mac they are in the title bar, moved right when the window's buttons are in the way | It saves a title bar |
 | The tab bar is 40 high, with titles in the 24-point text, and buttons have 20-point text | The bar is 32 high, and both have smaller text in semibold capitals | It suits a desktop better, and 32 is the height of a Mac's title bar, below which a tab wouldn't drag the window |
 | A recipe's power is `15MW`, unlike a facility's, and `-75MW` for a generator | It is written as a facility's is: `15.0 MW` and `+75.0 MW` | One style for all power |
+| Part and machine rows have a large icon and name, and nothing else | They have two lines like the others, with power or the amount made, and what makes a part or how many of a machine are in use | Switching tabs changed the size of everything, and these are worth seeing |
 | Everything is typed in by hand | Parts, machines and recipes can be imported from the game | It is hundreds of records |
 
 Known and left alone: amplification is all or nothing, though the game [boosts output by 25% to 100%](https://satisfactory.wiki.gg/wiki/Production_Amplifier) depending on how many slots are filled.

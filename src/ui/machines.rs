@@ -8,10 +8,14 @@ use super::theme::CELL_GAP;
 use super::widgets::{SPECIAL_OUTPUTS, blocks, share};
 use crate::model::MachineId;
 use crate::model::edit::{Edit, MachineEdit, Record};
-use crate::model::query::{Icon, grouped_machines, recipes_on};
+use crate::model::query::{Icon, grouped_machines, machines_in_use, recipes_on};
 
 pub fn view(ui: &Ui, selected: Option<MachineId>) -> El {
-    let list = ui.list(grouped_machines(&ui.app.plan), |id| ui.machine_row(id));
+    let plan = &ui.app.plan;
+    let in_use = machines_in_use(plan);
+    let list = ui.list(grouped_machines(plan), |id| {
+        ui.machine_row(id, in_use.get(&id).copied().unwrap_or(0))
+    });
     ui.list_and_detail(list, selected.map(|id| detail(ui, id)))
 }
 

@@ -6,7 +6,7 @@ use rune::color::hex;
 use rune::{Color, El, TextStyle, text};
 use rune_kit::{Kit, PaletteSeed, PopoverMetrics, PopupRowMetrics, Radius};
 
-/// Text sizes: the body, list headers, and statistics and large rows. Tabs and buttons have styles
+/// Text sizes: the body, list headers, and statistics. Tabs and buttons have styles
 /// of their own, [`TAB_TITLE`] and [`BUTTON`].
 pub const BODY: f32 = 16.0;
 pub const HEADING: f32 = 20.0;
