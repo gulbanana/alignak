@@ -36,9 +36,7 @@ pub struct Theme {
     pub raised: Color,
     pub text: Color,
     pub text_sub: Color,
-    #[allow(dead_code)] // Phase 7, Statistics.
     pub good: Color,
-    #[allow(dead_code)] // Phase 7, Statistics.
     pub bad: Color,
     /// Behind the message about a failed save.
     pub error: Color,

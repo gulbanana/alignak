@@ -30,6 +30,11 @@ const SCENES: &[Scene] = &[
     ("parts", |app| app.go(Page::Parts(Some(IRON_PLATE)))),
     ("machines", |app| app.go(Page::Machines(Some(SMELTER)))),
     ("statistics", |app| app.go(Tab::Statistics.page())),
+    ("statistics-generators", |app| {
+        app.plan = fixtures::generator::plan();
+        app.plan.augmenters = 2;
+        app.go(Tab::Statistics.page());
+    }),
     ("widgets", ui::gallery::scene),
     ("save-error", |app| {
         app.go(Page::Facilities(Some(FRAME_WORKS)));

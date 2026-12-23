@@ -142,7 +142,7 @@ The page that matters most.
 
 Done when: the main fixture matches both reference images, apart from part icons (the fixture has none, so they are crosses) and symbols drawn as shapes, and tests cover stepping through alternates, dropdown contents that depend on the source, a transfer edited from either end, and the missing and excess grids appearing and disappearing as numbers change.
 
-### 7. Statistics: not started
+### 7. Statistics: done
 
 Read: `rune.md`, `behaviour.md` (statistics, calculations).
 
