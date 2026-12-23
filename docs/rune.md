@@ -36,10 +36,11 @@ debug = "line-tables-only"          # halves the time to rebuild this crate
 debug = false
 ```
 
-- Both Rune lines need the same URL and `rev`, or Cargo builds two copies.
+- Every Rune line, including the one under `[build-dependencies]`, needs the same URL and `rev`, or Cargo builds two copies.
 - Rune pins Rust 1.99.1 in `rust-toolchain.toml`. Do the same here.
+- Don't use `opt-level = 1`: Rune says it is banned on Apple silicon with this compiler. Optimising the dependencies at level 2 made the first build take many minutes, for a few seconds saved in tests.
 - A first build of this set took about 40 seconds on the development Mac, not counting downloads *(tried)*. `rusqlite` compiles SQLite from C, which needs Xcode's command line tools here and the Visual Studio C++ build tools on Windows. Rune needs those on Windows too.
-- To upgrade: change both revs, read what changed in `CHANGELOG.md`, run the tests, and compare the scene renders. Make it a change of its own.
+- To upgrade: change every rev, read what changed in `CHANGELOG.md`, run the tests, and compare the scene renders. Make it a change of its own.
 
 ## The model
 
@@ -144,9 +145,20 @@ Send text one character at a time. `rt.find(key)` returns an element's position,
 
 ## Windows
 
-Nothing here has been run on Windows yet.
+The app has never been run on Windows. From a Mac, it type-checks for `x86_64-pc-windows-msvc`, with a stand-in for the C compiler that `rusqlite` needs, and the icon resource is generated.
 
-- The MSVC toolchain and the Visual Studio C++ build tools are enough.
-- Hide the console in release builds only, so that the headless tools can still print: `#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]`.
+- The MSVC toolchain and the Visual Studio C++ build tools should be enough.
+- `build.rs` embeds the icon, version and manifest from `packaging/`, using a helper from `rune-update`. It does nothing on other systems. `rune::set_app_icon` sets the icon of the window and taskbar, and of the Dock on a Mac.
+- Release builds have no console, and debug builds keep it so that the headless tools can print.
 - Don't touch files on the UI thread. Rune warns that antivirus filters make this slow.
-- `rune bundle`, from Rune's CLI, builds portable, zip and MSIX packages.
+- `rune bundle`, from Rune's CLI, builds a folder, a zip or an MSIX package. Its settings are under `[package.metadata.rune.bundle]` in `Cargo.toml`.
+
+To repeat the type check, make a script that only creates whatever file its `-Fo`, `-out:` or `-o` argument names, and run:
+
+```sh
+rustup target add x86_64-pc-windows-msvc
+CC_x86_64_pc_windows_msvc=stub AR_x86_64_pc_windows_msvc=stub \
+    cargo check --target x86_64-pc-windows-msvc --target-dir target/windows
+```
+
+The icon files come from `packaging/alignak.svg`. The `.ico` has bitmaps from 16 to 128 pixels and a PNG at 256, as Rune advises.

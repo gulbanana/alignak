@@ -8,6 +8,7 @@ version = "0.1.0"
 dependencies = [
  "rune",
  "rune-kit",
+ "rune-update",
  "rusqlite",
  "uuid",
 ]
@@ -895,6 +896,11 @@ source = "git+https://github.com/anomalyco/rune?rev=7ee62db4ecedbcb62578929f35c9
 dependencies = [
  "libc",
 ]
+
+[[package]]
+name = "rune-update"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=7ee62db4ecedbcb62578929f35c9ead219e7549e#7ee62db4ecedbcb62578929f35c9ead219e7549e"
 
 [[package]]
 name = "rune-vector"

@@ -27,7 +27,7 @@ Phases 2 and 3 can run side by side, and so can 7 and any of 4 to 6. Whichever o
 Read: `rune.md`.
 
 - Dependencies and the Rust version pin from `rune.md`. Keep `Cargo.lock` under version control.
-- Copy these from `../akycha/wwwroot` to `assets/`: `Facilities`, `Recipes`, `Parts`, `Machines`, `Statistics`, `Icon_Cross`, `ResIcon_Power`, `ResIcon_Transport`, `FICSIT_Coupon`, `Production_amplifier` and `favicon`, all `.png`. Embed them in the binary with `include_bytes!`.
+- Copy these from `../akycha/wwwroot` to `assets/`: `Facilities`, `Recipes`, `Parts`, `Machines`, `Statistics`, `Icon_Cross`, `ResIcon_Power`, `ResIcon_Transport`, `FICSIT_Coupon` and `Production_amplifier`, all `.png`. (The favicon is only Blazor's logo.) Embed them in the binary with `include_bytes!`.
 - A window with the page background, and one scene.
 
 Done when: the window opens, and `--snap` writes a PNG.
@@ -157,15 +157,21 @@ Read: `rune.md`, `behaviour.md` (statistics, calculations).
 
 Done when: tests cover every combination of gains, costs and augmenters, including an empty plan.
 
-### 8. Windows: not started
+### 8. Windows: prepared, not run
 
 Read: `rune.md` (Windows), `architecture.md` (storage).
 
-Needs a Windows machine.
+Done from the Mac: the icon, the hidden console, packaging settings, and a type check. The rest needs a Windows machine:
 
-- Build, run the tests, open the app, and check text, scaling, dropdowns, the file dialog, saving, and quitting.
-- An application icon, no console window in release builds, and a package.
-- Replace the unverified notes under "Windows" in `rune.md` with what was found.
+- `cargo test`, then `cargo run`.
+- Text, scaling at 100% and 150%, and moving between screens of different scale.
+- Dropdowns, tooltips, the file dialog for icons, and Alt+Left, Alt+Right and the mouse's back and forward buttons.
+- Saving, then closing with the window's button straight after typing. `alignak.db` should be in the app's folder under `%APPDATA%`, and the text should be there on the next start.
+- Starting a second copy, which should bring the first one's window forward and exit.
+- `cargo build --release`: no console, and the icon in Explorer and on the taskbar.
+- `rune bundle --format win-zip`.
+
+Then replace the unverified notes under "Windows" in `rune.md` with what was found.
 
 ## Later, not part of the port
 

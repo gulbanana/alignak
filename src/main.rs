@@ -1,3 +1,6 @@
+// Only in release builds, so that the headless tools can still print.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod app;
 #[allow(dead_code)] // Scenes use one fixture and tests use the rest.
 mod fixtures;
@@ -20,6 +23,8 @@ use ui::assets::Asset;
 
 /// Keeps this app's files apart from others'.
 const APP_ID: &str = "alignak";
+
+const ICON: &[u8] = include_bytes!("../packaging/alignak.png");
 
 type Scene = (&'static str, fn(&mut App));
 
@@ -99,6 +104,8 @@ fn main() {
     if !rune::single_instance(APP_ID) {
         return;
     }
+    // Decoding only fails if the embedded picture is broken, which leaves the usual icon.
+    let _ = rune::set_app_icon(ICON);
     let prefs = Prefs::open(APP_ID);
     let Some(dirs) = AppDirs::new(APP_ID) else {
         let reason = "there is no home folder to keep it in".into();
