@@ -1,6 +1,6 @@
 # Port plan
 
-Each phase is sized for one agent. Read `CLAUDE.md` first, then the documents the phase names.
+Every phase is done except the parts of phase 8 that need a Windows machine. What follows is the plan as it was carried out, with notes from each phase.
 
 ```
 0 scaffold ─► 1 model ─┬─► 2 storage ──────────────────────┐
@@ -32,7 +32,7 @@ Read: `rune.md`.
 
 Done when: the window opens, and `--snap` writes a PNG.
 
-Note: the embedded images are constants in `src/ui/assets.rs`. The `assets` scene in `main.rs` is a placeholder for the shell to replace.
+Note: the embedded images are in `src/ui/assets.rs`.
 
 ### 1. Model: done
 
@@ -74,7 +74,6 @@ Notes:
 - `fixtures::every_edit(&plan)` (tests only) is a sequence covering every kind of edit on any fixture. Phase 2 can save and reload after each one.
 - `query::Icon` says which icon a row shows, not whether the part has a picture. The UI draws the cross for a part or machine without one.
 - `parse_whole::<u32>` rejects negatives, and `parse_whole::<i32>` is for megawatts.
-- `main.rs` allows dead code for `model` and `fixtures`. Phase 3 removes that.
 
 ### 2. Storage: done
 
@@ -110,14 +109,13 @@ Done when: tabs switch and deselect, both layouts work, and tests cover back and
 
 Notes for the pages:
 
-- `facilities.rs`, `recipes.rs`, `parts.rs`, `machines.rs` and `statistics.rs` in `src/ui/` are placeholders showing names only. Replace their contents. `ui/gallery.rs` uses every widget, so copy from it.
+- `ui/gallery.rs` uses every widget, so copy from it.
 - A page is `view(ui: &Ui, selected: Option<PartId>) -> El`, ending in `ui.list_and_detail(list, detail)`. `ui.list(groups, |id| row)` draws the headers, `Add` and "No items". Wrap each row in `ui.list_row(page, label, content)`, which handles selecting; override its fill for a facility with something missing, and add `.hover_fill(theme().raised)` for recipe links.
 - Detail panes are `blocks([..])`, with `explained(grid, derived)` for a computed grid 4 points below another.
 - Grids are `ui.grid(key, [Column::share("Input"), Column::fixed("Quantity", 170.0)])`, then `.on_add(..)`, `.removable_row(record, label, cells)` or `.row(cells)`, then `.build()`. `ui.derived_grid` is the computed kind. Cells are `ui.field(FieldId::..)`, `ui.dropdown(..)`, `ui.check_box(..)`, `ui.named(id)`, `value(text)`, or a `row()` of `small_button`s. Every grid keeps a last column of 28 for `+` and `-`. Titles are cut short when they don't fit, so use shorter ones when `ui.narrow`.
 - Dropdowns take a key that is unique in the window, the current choice, a closure listing the choices, and a closure turning one into an `Edit`. Anything implementing `Choice` can be offered; `SPECIAL_OUTPUTS` lists those choices.
 - Change the plan with `app.edit(..)`, the page with `app.go(..)`, and make IDs with `app::new_id()`.
 - Tests use `ui/testing.rs`: `Window::open(WIDE, page)`, then `click`, `click_field`, `retype`, `press` and so on, with strict keys on. Keys come from `FieldId::key()`, `Page::key()`, and `option(dropdown, choice)`. A dropdown's trigger is `{key}-trigger`, and a row's `-` is `{record:?}-remove`.
-- Remove the dead-code allowances in `main.rs`, `field.rs` and `theme.rs` as the pages start using what they cover.
 - `App::finish` runs from `App::on_quit`, commits the draft and finishes the saver. `rune::App::run` never returns, so nothing can be done after it.
 
 ### 4. Parts and Machines: done
@@ -135,7 +133,6 @@ Notes for phases 5 and 6:
 - `share(content)` gives things in a row equal widths. `ui.beside_delete(record, field)` puts Delete beside a field, and `ui.portrait(record, icon, fields)` is the icon with fields to its right. `layout::alert(key, message)` is a red bar.
 - `App::pick_icon` opens the dialog, `Icons::import` reads the file on a background thread, and `App::poll` collects the result.
 - In tests, `Window::open_plan(plan, size, page)` opens another fixture, and `window.choose_file(path)` answers the file dialog. The same recipe can be linked twice on a page, so click `recipes/{key}` or `used-in/{key}`.
-- The remaining dead-code allowances in `main.rs` and `field.rs` cover fields and queries that phases 5 to 7 use.
 
 ### 5. Recipes: done
 

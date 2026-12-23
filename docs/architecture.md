@@ -8,7 +8,7 @@ One binary crate. State lives in one struct, the view is a function of it, and t
                                    └──► Changes ──► writer thread ──► SQLite, after 500 ms of quiet
 ```
 
-`model/`, `fixtures.rs`, `store.rs`, `app.rs` and, in `ui/`, the shell, widgets, rows, Parts and Machines exist, and the names below match them. The rest is a design. Adjust it when the code argues back, and update this file.
+The names below match the code. Update this file when they change.
 
 ## Modules
 

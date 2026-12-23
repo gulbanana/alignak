@@ -4,19 +4,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Alignak is a factory planner for the game Satisfactory: a native desktop app in Rust, using the [Rune](https://github.com/anomalyco/rune) GUI framework. It is a port of Akycha, a Blazor web app in the sibling directory `../akycha`.
 
-**Status: being built**, following `docs/port-plan.md`, which marks the phases that are done. The documents below are the design. Update this file as phases land.
+**Status: the port is complete on macOS and untested on Windows.** `docs/port-plan.md` records each phase and lists the checks that need a Windows machine (phase 8). The documents below describe what was built and why.
 
 ## Read before working
 
 | Document | Read it when |
 | --- | --- |
-| `docs/port-plan.md` | Always. Phases, and what "done" means for each |
+| `docs/port-plan.md` | Finishing the Windows work, or for notes left by each phase |
 | `docs/architecture.md` | Writing any code. Modules, types, data flow, storage |
 | `docs/behaviour.md` | Building a page or domain logic. What Akycha does, screen by screen |
 | `docs/rune.md` | Writing any UI. How Rune works, its traps, headless checking |
 | `docs/reference/` | Building UI or storage. Target renders at desktop and phone size, the database schema, and three small programs that were run to prove the design |
 
-The design was agreed with the user in a conversation you don't have. These documents are the whole record of it, so follow them, and ask the user where they leave a real choice open.
+The design was agreed with the user in a conversation you don't have. These documents are the whole record of it, so follow them, keep them true as the code changes, and ask the user where they leave a real choice open.
 
 `docs/behaviour.md` is meant to replace reading Akycha. If it is silent or looks wrong, check `../akycha` (revision `eaed4637`) and correct the document.
 
@@ -49,7 +49,7 @@ The user-facing functionality is a faithful port. The code is not: don't transli
 ## Commands
 
 ```sh
-cargo run                                      # open the app
+cargo run --release                            # open the app; debug builds draw slowly
 cargo test
 cargo clippy --all-targets
 cargo run -- --list-scenes                     # headless, debug builds only
