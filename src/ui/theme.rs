@@ -15,12 +15,13 @@ pub const LARGE: f32 = 24.0;
 /// What can be clicked is in semibold capitals, drawn by [`capitals`]. They need some space between
 /// them.
 pub const TAB_TITLE: TextStyle = TextStyle::new(12.0, 600.0).tracking(0.8);
-pub const BUTTON: TextStyle = TextStyle::new(14.0, 600.0).tracking(0.9);
+pub const BUTTON: TextStyle = TextStyle::new(12.0, 600.0).tracking(0.9);
 
 /// Heights.
 pub const FIELD: f32 = 32.0;
 pub const GRID_HEADER: f32 = 24.0;
-pub const LIST_HEADER: f32 = 30.0;
+/// Large buttons, and the list headers that hold some of them.
+pub const BUTTON_HEIGHT: f32 = 30.0;
 /// The same as a Mac's title bar, which is as far down as macOS lets a tab drag the window.
 pub const TAB_BAR: f32 = 32.0;
 

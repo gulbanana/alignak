@@ -21,7 +21,7 @@ Any reference can be empty: a recipe without a machine, an item without a part, 
 | text-sub | `#BFBFBF` | Costs, notes, unselected arrow |
 | good, bad | `#008000`, `#FF0000` | Generation and consumption in Statistics |
 
-Square corners throughout. Text is 16 points, 24 in statistics and part or machine rows, 20 in list headers. What can be clicked is in semibold capitals: 12 points in tabs, spaced 0.8 apart, and 14 in large buttons, spaced 0.9. The symbols on small buttons are as heavy, with strokes of 2. Fields and rows are 32 high, grid headers 24, list headers 30, the tab bar 32. Panel padding and the gap between panes are 16. Icons inside 32-point fields are 24, and in tabs 20.
+Square corners throughout. Text is 16 points, 24 in statistics and part or machine rows, 20 in list headers. What can be clicked is in semibold capitals: 12 points, spaced 0.8 apart in tabs and 0.9 in large buttons. The symbols on small buttons are as heavy, with strokes of 2. Fields and rows are 32 high, grid headers 24, list headers and large buttons 30, the tab bar 32. Panel padding and the gap between panes are 16. Icons inside 32-point fields are 24, and in tabs 20.
 
 `docs/reference/facilities-wide.png` shows the result. Where an image and this document disagree, this document wins.
 

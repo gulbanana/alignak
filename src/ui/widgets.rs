@@ -13,8 +13,8 @@ use super::assets::Asset;
 use super::icons::ICON_SIDE;
 use super::layout::alert;
 use super::theme::{
-    BLOCK_GAP, BODY, BUTTON, CELL_GAP, FIELD, FIELD_ICON, GRID_HEADER, INSET, capitals, theme,
-    words,
+    BLOCK_GAP, BODY, BUTTON, BUTTON_HEIGHT, CELL_GAP, FIELD, FIELD_ICON, GRID_HEADER, INSET,
+    capitals, theme, words,
 };
 use crate::app::App;
 use crate::model::edit::{Edit, Record};
@@ -69,7 +69,7 @@ pub fn glyph(glyph: Glyph, side: f32, colour: Color) -> El {
 pub fn button(key: &str, label: &str, on_press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
     let theme = theme();
     pressable(key, label, on_press)
-        .h(FIELD)
+        .h(BUTTON_HEIGHT)
         .px(INSET)
         .child(capitals(label, BUTTON, theme.text))
 }
@@ -82,7 +82,7 @@ pub fn disabled_button(key: &str, label: &str) -> El {
         .role("button")
         .label(label)
         .disabled(true)
-        .h(FIELD)
+        .h(BUTTON_HEIGHT)
         .px(INSET)
         .center_y()
         .border(1.0, theme.primary)
@@ -399,6 +399,7 @@ impl Ui<'_> {
         }
         row()
             .w_full()
+            .center_y()
             .gap(8.0)
             .child(share(field))
             .child(delete.w_fit())

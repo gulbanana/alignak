@@ -6,7 +6,7 @@ use rune_kit::ScrollBar;
 use super::Ui;
 use super::assets::Asset;
 use super::theme::{
-    BODY, HEADING, LARGE, LIST_HEADER, PADDING, TAB_BAR, TAB_TITLE, capitals, style, theme, words,
+    BODY, BUTTON_HEIGHT, HEADING, LARGE, PADDING, TAB_BAR, TAB_TITLE, capitals, style, theme, words,
 };
 use super::widgets::{Glyph, button, disabled_button, glyph};
 use super::{facilities, gallery, machines, parts, recipes, statistics};
@@ -279,19 +279,18 @@ impl Ui<'_> {
 
     fn list_header(&self, title: El, first: bool) -> El {
         let tab = self.app.page().tab();
-        let add = first.then(|| button("add", "Add", move |app, _| app.add(tab)).h(LIST_HEADER));
+        let add = first.then(|| button("add", "Add", move |app, _| app.add(tab)));
         let imports = first && matches!(tab, Tab::Recipes | Tab::Parts | Tab::Machines);
         let import = imports.then(|| {
-            let button = if self.app.importing() {
+            if self.app.importing() {
                 disabled_button("import", "Import")
             } else {
                 button("import", "Import", |app, tx| app.pick_game(tx))
-            };
-            button.h(LIST_HEADER)
+            }
         });
         row()
             .w_full()
-            .h(LIST_HEADER)
+            .h(BUTTON_HEIGHT)
             .fill(theme().primary)
             .items_stretch()
             .child(title.grow(1.0).shrink())
