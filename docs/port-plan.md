@@ -120,13 +120,22 @@ Notes for the pages:
 - Remove the dead-code allowances in `main.rs`, `field.rs` and `theme.rs` as the pages start using what they cover.
 - `App::finish` runs from `App::on_quit`, commits the draft and finishes the saver. `rune::App::run` never returns, so nothing can be done after it.
 
-### 4. Parts and Machines: not started
+### 4. Parts and Machines: done
 
 Read: `rune.md`, `behaviour.md` (list and detail pages, controls, part, machine).
 
 The two simplest pages, and the first use of the list, rows, collapsing groups and image picking. The recipe lists on these pages need the recipe row, so build it here.
 
 Done when: adding, editing, deleting and collapsing work through the headless runtime on both pages.
+
+Notes for phases 5 and 6:
+
+- `ui/rows.rs` has whole list rows: `ui.recipe_row(id)` is what the Recipes page passes to `ui.list(..)`, as Parts does with `ui.part_row(id)`.
+- For a facility row, pass `ui.icon_strip(&facility_inputs(..), &facility_outputs(..), selected)` to `two_lines(name, power, icons, corner)`, with the notes as `corner`, and wrap it in `ui.list_row(..)`. `corner` gets the width the icons leave, so give long notes `.shrink()`. A long run of outputs is clipped, not scrolled.
+- `share(content)` gives things in a row equal widths. `ui.beside_delete(record, field)` puts Delete beside a field, and `ui.portrait(record, icon, fields)` is the icon with fields to its right. `layout::alert(key, message)` is a red bar.
+- `App::pick_icon` opens the dialog, `Icons::import` reads the file on a background thread, and `App::poll` collects the result.
+- In tests, `Window::open_plan(plan, size, page)` opens another fixture, and `window.choose_file(path)` answers the file dialog. The same recipe can be linked twice on a page, so click `recipes/{key}` or `used-in/{key}`.
+- The remaining dead-code allowances in `main.rs` and `field.rs` cover fields and queries that phases 5 to 7 use.
 
 ### 5. Recipes: not started
 

@@ -10,6 +10,8 @@ use rune_kit::{Combobox, ComboboxOption, ComboboxState};
 
 use super::Ui;
 use super::assets::Asset;
+use super::icons::ICON_SIDE;
+use super::layout::alert;
 use super::theme::{
     BLOCK_GAP, BODY, CELL_GAP, FIELD, FIELD_ICON, GRID_HEADER, HEADING, INSET, theme, words,
 };
@@ -117,6 +119,11 @@ pub fn blocks(blocks: impl IntoIterator<Item = El>) -> El {
 /// A grid with the one that is computed from it close beneath.
 pub fn explained(grid: El, derived: Option<El>) -> El {
     col().w_full().gap(CELL_GAP).child(grid).children(derived)
+}
+
+/// An equal share of the row it is in, however wide its content.
+pub fn share(content: El) -> El {
+    col().grow(1.0).flex_basis(0.0).min_w(0.0).child(content)
 }
 
 /// A read-only value, lined up with the fields of a grid.
@@ -375,6 +382,49 @@ impl Ui<'_> {
                 app.confirming_delete = false;
                 tx.focus("delete", tx.focus_visible());
             }))
+    }
+
+    /// A field with `Delete` to its right.
+    pub fn beside_delete(&self, record: Record, field: El) -> El {
+        let delete = self.delete_bar(record, None);
+        if self.narrow && self.app.confirming_delete {
+            // There isn't room for the question and the field.
+            return delete;
+        }
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(share(field))
+            .child(delete.w_fit())
+    }
+
+    /// The icon of a part or machine, which picks another when clicked, with fields beside it.
+    pub fn portrait(&self, record: Record, icon: Icon, fields: impl IntoIterator<Item = El>) -> El {
+        let theme = theme();
+        let button = row()
+            .key("icon")
+            .role("button")
+            .label("Choose an icon")
+            .on_press(move |app: &mut App, tx: &mut Tx| app.pick_icon(record, tx))
+            .size(ICON_SIDE as f32, ICON_SIDE as f32)
+            .center()
+            .border(1.0, theme.primary)
+            .hover_border(theme.secondary)
+            .child(self.icon(icon, ICON_SIDE as f32 - 2.0));
+        let fields = col().w_full().gap(CELL_GAP).children(fields);
+        let error = self.app.icon_error.as_ref();
+        let error = error.filter(|(failed, _)| *failed == record);
+        col()
+            .w_full()
+            .gap(CELL_GAP)
+            .child(
+                row()
+                    .w_full()
+                    .gap(CELL_GAP)
+                    .child(button)
+                    .child(share(fields)),
+            )
+            .children(error.map(|(_, message)| alert("icon-error", message)))
     }
 
     /// A grid of fields under a header.

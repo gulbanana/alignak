@@ -49,7 +49,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El       // pure; runs again after a handl
 ```
 
 - Components are plain functions that return `El`. All state is in one struct.
-- `.key("..")` is an element's identity for focus, scrolling and animation. Build keys from IDs, never indices, and keep them unique in the window. Duplicates are renamed with a warning, so run tests with `App::strict_keys(true)`.
+- `.key("..")` is an element's identity for focus, scrolling and animation. Build keys from IDs, never indices. Siblings must have different keys: duplicates are renamed with a warning, so run tests with `App::strict_keys(true)`. Elsewhere in the window a key may repeat, but then finding or focusing it needs a longer path, such as `used-in/{key}`.
 - `Cx` is for reading (`window_size`, layout). `Tx` is for effects in handlers (`focus`, `set_title`, `open_file`, `instant`).
 - `poll` must return `true` only if something visible changed, or the window never rests.
 - Don't put hover in state. Use `.hover_fill`, `.hover_border`, `.press_fill` and `.hover_group`.
@@ -82,8 +82,10 @@ It looks like flexbox, but the defaults differ.
 | Overlays | `rune_kit::root(body, layer)` | Dropdowns push into `layer`. The root view must place it on top |
 | Icons | `ImageCache`, `Image::pixels`, `El::pixels_fit` | Create the cache once in `AppSpec::setup`. Decoding happens in the background *(tried)* |
 | Tooltip | `El::help` | |
-| Pick a file | `Tx::open_file` | Needs the `native-file-dialog` feature |
-| Make a PNG | `rune::encode_png_rgba8` | For shrunken icons. No extra crate needed |
+| Pick a file | `Tx::open_file` | Needs the `native-file-dialog` feature. In tests, `rt.resolve_file_dialog(path)` answers it *(tried)* |
+| Work in the background | `rune::task::spawn_reply` | Give it the waker from `setup`, and take the reply in `poll` *(tried)* |
+| Shrink a picture | `rune::raster_rgba_contain`, then `rune::encode_png_rgba8` | Decodes PNG, JPEG, GIF, WebP and BMP, turns photos upright, averages areas and never enlarges. It blocks, so run it in the background *(tried)* |
+| Scroll sideways | `El::scroll_x` with `El::scroll_edge_fade` | |
 | Back and forward | `El::on_button` on the root for the mouse (`PointerButton::Back`, `Forward`), `App::on_key_capture` for the keys | |
 | One running copy | `rune::single_instance` | Call it first in `main`, except when `rune::is_headless()` |
 | Reach the app from another thread | `App::handle()`, then `AppHandle::update` | How the store's writer reports a failed save |

@@ -1,11 +1,15 @@
 //! A harness for tests that drive the headless runtime.
 
+use std::path::Path;
+use std::time::{Duration, Instant};
+
 use rune::prefs::Prefs;
 use rune::{Color, ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
 
 use super::field::FieldId;
 use crate::app::{App, Page};
 use crate::fixtures::main::plan;
+use crate::model::Plan;
 
 pub const WIDE: (f32, f32) = (1180.0, 860.0);
 pub const NARROW: (f32, f32) = (430.0, 1040.0);
@@ -15,7 +19,12 @@ pub struct Window(pub Runtime<App>);
 
 impl Window {
     pub fn open(size: (f32, f32), page: Page) -> Self {
-        let mut app = App::new(plan(), Prefs::memory());
+        Self::open_plan(plan(), size, page)
+    }
+
+    /// The app on some other plan.
+    pub fn open_plan(plan: Plan, size: (f32, f32), page: Page) -> Self {
+        let mut app = App::new(plan, Prefs::memory());
         app.go(page);
         Self::show(app, size)
     }
@@ -44,6 +53,19 @@ impl Window {
 
     pub fn click_field(&mut self, field: FieldId) {
         self.click(&field.key());
+    }
+
+    /// Answers the open file dialog, and waits for the file to be read.
+    pub fn choose_file(&mut self, path: Option<&Path>) {
+        self.0.resolve_file_dialog(path.map(Into::into)).unwrap();
+        self.settle();
+        let start = Instant::now();
+        while self.app().icons.importing() {
+            assert!(start.elapsed() < Duration::from_secs(10), "still reading");
+            std::thread::sleep(Duration::from_millis(1));
+            self.0.frame(1.0 / 60.0);
+        }
+        self.settle();
     }
 
     /// Moves the pointer and waits for hover colours to fade in and out.
@@ -108,6 +130,12 @@ impl Window {
             .as_ref()
             .is_some_and(|draft| draft.is_live())
     }
+}
+
+/// A picture of one colour.
+pub fn picture(width: u32, height: u32, colour: [u8; 4]) -> Vec<u8> {
+    let pixels = colour.repeat((width * height) as usize);
+    rune::encode_png_rgba8(width, height, &pixels).unwrap()
 }
 
 /// The option for one choice in an open dropdown.

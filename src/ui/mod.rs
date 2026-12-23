@@ -3,6 +3,7 @@ pub mod field;
 pub mod gallery;
 pub mod icons;
 pub mod layout;
+pub mod rows;
 pub mod theme;
 pub mod widgets;
 

@@ -123,7 +123,7 @@ A 128-point icon on the left; clicking it picks an image, scaled to fit within 1
 
 ### Machine
 
-The same layout: icon, **Name** and **Plural**, **Power Usage (MW)** (a whole number; negative means a generator), **Special Output**, Delete, then **Recipes** using the machine.
+The same layout: icon, **Name** and **Plural** side by side, **Power Usage (MW)** (a whole number; negative means a generator), **Special Output**, Delete, then **Recipes** using the machine.
 
 Special outputs are things a machine makes that aren't parts: power, transport or coupons. Their icons are `ResIcon_Power.png`, `ResIcon_Transport.png` and `FICSIT_Coupon.png`.
 
@@ -195,6 +195,9 @@ Facility power is the sum of its processes.
 | Clicking another dropdown while one is open switches to it | The first click only closes the open one | It is how Rune's popups work, and macOS menus |
 | Focused buttons, tabs and list rows have tinted text | They have a border in the secondary colour | The same signal as fields and dropdowns |
 | Escape does nothing in a text field | It restores the old value | Expected on a desktop |
+| Choosing a file that isn't a picture isn't handled (from reading the code) | A red bar under the icon says why, until the next attempt or selection. PNG, JPEG, WebP, GIF and BMP work | |
+| Row inputs past four have a scroll bar | They fade out at the edge | A scroll bar would cover the icons |
+| Delete's question covers part of the field beside it | It takes the field's place in a narrow window, and shortens it in a wide one | There isn't room for both |
 | The label bar over a field ignores what is below it unless that is a single input | It lights up like a grid header | One rule for both |
 
 Known and left alone: amplification is all or nothing, though the game [boosts output by 25% to 100%](https://satisfactory.wiki.gg/wiki/Production_Amplifier) depending on how many slots are filled.

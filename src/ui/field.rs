@@ -12,7 +12,7 @@ use crate::model::format::{parse_amount, parse_whole, quantity};
 use crate::model::{FacilityId, ItemId, MachineId, PartId, Plan, ProcessId, RecipeId, TransferId};
 
 /// Every text or number in the plan that can be typed.
-#[allow(dead_code)] // The pages of phases 4 to 6 show the rest.
+#[allow(dead_code)] // The pages of phases 5 and 6 show the rest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldId {
     FacilityName(FacilityId),

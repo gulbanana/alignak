@@ -119,14 +119,19 @@ fn tab_bar(ui: &Ui) -> El {
 fn save_error(reason: &str) -> El {
     let message =
         format!("Couldn't save: {reason}. Your changes will be saved when this is fixed.");
+    alert("save-error", &message)
+}
+
+/// A bar saying what went wrong.
+pub fn alert(key: &str, message: &str) -> El {
     row()
-        .key("save-error")
+        .key(key)
         .role("alert")
         .w_full()
         .px(PADDING)
         .py(8.0)
         .fill(theme().error)
-        .child(paragraph(&message).color(Color::WHITE))
+        .child(paragraph(message).color(Color::WHITE))
 }
 
 /// Shown instead of the app when there is a plan that can't be read.

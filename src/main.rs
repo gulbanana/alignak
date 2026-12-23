@@ -1,7 +1,7 @@
 mod app;
 #[allow(dead_code)] // Scenes use one fixture and tests use the rest.
 mod fixtures;
-#[allow(dead_code)] // The pages of phases 4 to 7 use the rest.
+#[allow(dead_code)] // The pages of phases 5 to 7 use the rest.
 mod model;
 mod store;
 mod ui;
@@ -11,8 +11,11 @@ use rune::prefs::Prefs;
 use rune::{AppSpec, WindowPlacement};
 
 use app::{App, LoadFailure, NAME, Page, Tab};
+use fixtures::generator::COAL_GENERATOR;
 use fixtures::main::{FRAME_WORKS, IRON_PLATE, MAKE_MODULAR_FRAME, SMELTER};
+use model::edit::{Edit, PartEdit, Record};
 use store::Saver;
+use ui::assets::Asset;
 
 /// Keeps this app's files apart from others'.
 const APP_ID: &str = "alignak";
@@ -27,8 +30,23 @@ const SCENES: &[Scene] = &[
     ("recipes", |app| {
         app.go(Page::Recipes(Some(MAKE_MODULAR_FRAME)))
     }),
-    ("parts", |app| app.go(Page::Parts(Some(IRON_PLATE)))),
+    // The amplifier's picture stands in for the part's own.
+    ("parts", |app| {
+        let icon = Asset::Amplifier.png().into();
+        app.edit(Edit::Part(IRON_PLATE, PartEdit::Icon(icon)));
+        app.go(Page::Parts(Some(IRON_PLATE)))
+    }),
     ("machines", |app| app.go(Page::Machines(Some(SMELTER)))),
+    ("machines-generator", |app| {
+        app.plan = fixtures::generator::plan();
+        app.go(Page::Machines(Some(COAL_GENERATOR)))
+    }),
+    ("icon-error", |app| {
+        app.go(Page::Parts(Some(IRON_PLATE)));
+        app.confirming_delete = true;
+        let reason = "Couldn't use notes.png as an icon: unexpected end of image data.";
+        app.icon_error = Some((Record::Part(IRON_PLATE), reason.into()));
+    }),
     ("statistics", |app| app.go(Tab::Statistics.page())),
     ("statistics-generators", |app| {
         app.plan = fixtures::generator::plan();

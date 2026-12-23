@@ -3,12 +3,12 @@
 use std::collections::BTreeSet;
 
 use rune::prefs::Prefs;
-use rune::{Key, KeyEvent, PointerButton, Tx, Waker, WindowPlacement};
+use rune::{FileDialogOptions, Key, KeyEvent, PointerButton, Tx, Waker, WindowPlacement};
 use rune_kit::ComboboxState;
 use uuid::Uuid;
 
-use crate::model::edit::Edit;
-use crate::model::{FacilityId, MachineId, PartId, Plan, RecipeId};
+use crate::model::edit::{Edit, MachineEdit, PartEdit, Record};
+use crate::model::{FacilityId, MachineId, PartId, Plan, Png, RecipeId};
 use crate::store::Saver;
 use crate::ui::field::{Draft, FieldId};
 use crate::ui::icons::Icons;
@@ -28,6 +28,8 @@ pub struct App {
     /// The key of the grid that has keyboard focus.
     pub focused_grid: Option<String>,
     pub confirming_delete: bool,
+    /// Why the last file picked for a part or machine didn't become its icon.
+    pub icon_error: Option<(Record, String)>,
     /// Saves nothing until `main` replaces it.
     pub saver: Saver,
     /// Why the last save failed, until one succeeds.
@@ -98,6 +100,7 @@ impl App {
             menu: None,
             focused_grid: None,
             confirming_delete: false,
+            icon_error: None,
             saver: Saver::none(),
             save_error: None,
             load_failure: None,
@@ -195,6 +198,32 @@ impl App {
         self.menu = None;
         self.focused_grid = None;
         self.confirming_delete = false;
+        self.icon_error = None;
+    }
+
+    /// Asks for a file to use as the icon of a part or machine.
+    pub fn pick_icon(&mut self, record: Record, tx: &mut Tx) {
+        self.icon_error = None;
+        let options = FileDialogOptions::new()
+            .filter("Pictures", &["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
+        tx.open_file(options, move |app: &mut App, answer, _| {
+            let failed = match answer {
+                Ok(Some(path)) => app.icons.import(record, path).err().map(|e| e.to_string()),
+                Ok(None) => None,
+                Err(error) => Some(error.to_string()),
+            };
+            app.icon_error = failed.map(|reason| (record, reason));
+        });
+    }
+
+    /// Hears what became of a file picked for an icon. The item may be gone by now.
+    fn icon_imported(&mut self, record: Record, result: Result<Png, String>) {
+        match (record, result) {
+            (Record::Part(id), Ok(png)) => self.edit(Edit::Part(id, PartEdit::Icon(png))),
+            (Record::Machine(id), Ok(png)) => self.edit(Edit::Machine(id, MachineEdit::Icon(png))),
+            (_, Ok(_)) => {}
+            (_, Err(error)) => self.icon_error = Some((record, error)),
+        }
     }
 
     /// Applies the text being typed and stops editing.
@@ -333,8 +362,13 @@ impl App {
             tx.set_title(&title);
             self.title = title;
         }
+        let imported = self.icons.imported();
         // Nothing on screen depends on the title.
-        false
+        let changed = !imported.is_empty();
+        for (record, result) in imported {
+            self.icon_imported(record, result);
+        }
+        changed
     }
 
     /// Back and forward from the keyboard, even while typing.

@@ -8,7 +8,7 @@ One binary crate. State lives in one struct, the view is a function of it, and t
                                    └──► Changes ──► writer thread ──► SQLite, after 500 ms of quiet
 ```
 
-`model/`, `fixtures.rs`, `store.rs`, `app.rs` and the shell and widgets in `ui/` exist, and the names below match them. The rest is a design. Adjust it when the code argues back, and update this file.
+`model/`, `fixtures.rs`, `store.rs`, `app.rs` and, in `ui/`, the shell, widgets, rows, Parts and Machines exist, and the names below match them. The rest is a design. Adjust it when the code argues back, and update this file.
 
 ## Modules
 
@@ -30,7 +30,7 @@ src/
     layout.rs       shell, tab bar, list-and-detail container, list headers, error bar, load failure
     field.rs        FieldId, Draft, the text field
     widgets.rs      grid, dropdown, buttons, check box, symbols, delete bar
-    icons.rs        decoded pictures, the plan's and the app's own
+    icons.rs        decoded pictures, the plan's and the app's own, and turning a chosen file into an icon
     assets.rs       the images embedded in the binary
     gallery.rs      a scene showing every widget
     testing.rs      a harness for tests that drive the headless runtime
@@ -126,6 +126,7 @@ struct App {
     menu: Option<Menu>,                      // the open dropdown: its key and ComboboxState
     focused_grid: Option<String>,            // whose header shows that it has focus
     confirming_delete: bool,
+    icon_error: Option<(Record, String)>,    // why a chosen file didn't become an icon
     collapsed: BTreeSet<(Tab, String)>,      // kept in Rune's Prefs, not the plan
     icons: Icons,
     saver: Saver,                            // Saver::none() in headless runs and tests
