@@ -3,17 +3,16 @@ mod app;
 mod fixtures;
 #[allow(dead_code)] // The pages of phases 4 to 7 use the rest.
 mod model;
-// Until the app is connected to it.
-#[allow(dead_code)]
 mod store;
 mod ui;
 
-use rune::AppSpec;
+use rune::dirs::AppDirs;
 use rune::prefs::Prefs;
+use rune::{AppSpec, WindowPlacement};
 
 use app::{App, LoadFailure, NAME, Page, Tab};
 use fixtures::main::{FRAME_WORKS, IRON_PLATE, MAKE_MODULAR_FRAME, SMELTER};
-use model::Plan;
+use store::Saver;
 
 /// Keeps this app's files apart from others'.
 const APP_ID: &str = "alignak";
@@ -39,28 +38,23 @@ const SCENES: &[Scene] = &[
     ("load-failure", |app| {
         app.load_failure = Some(LoadFailure {
             path: "/Users/pioneer/Library/Application Support/alignak/alignak.db".into(),
-            reason: "It was saved by a newer version of Alignak (schema 3, but this one only \
-                     knows schema 1)."
-                .into(),
+            reason: "the file was saved by a newer version of Alignak".into(),
         })
     }),
 ];
 
 /// Everything but the state, so that tests drive the same app that runs.
-fn window(app: App) -> rune::App<App> {
-    let placement = app.saved_placement();
-    let spec = AppSpec {
+fn window(placement: Option<WindowPlacement>) -> rune::App<App> {
+    let window = rune::App::new(AppSpec {
         min_size: Some((360.0, 480.0)),
         scenes: SCENES,
         setup: Some(App::setup),
         poll: Some(App::poll),
         ..AppSpec::without_init(NAME, (1180.0, 860.0), ui::layout::view)
-    };
-    let window = spec
-        .with_state(app)
-        .on_key_capture(App::on_key)
-        .on_placement(App::on_placement)
-        .on_quit(App::on_quit);
+    })
+    .on_key_capture(App::on_key)
+    .on_placement(App::on_placement)
+    .on_quit(App::on_quit);
     match placement {
         Some(placement) => window.window_placement(placement),
         None => window,
@@ -68,10 +62,36 @@ fn window(app: App) -> rune::App<App> {
 }
 
 fn main() {
-    let app = if rune::is_headless() {
-        App::new(fixtures::main::plan(), Prefs::memory())
-    } else {
-        App::new(Plan::default(), Prefs::open(APP_ID))
+    if rune::is_headless() {
+        let app = App::new(fixtures::main::plan(), Prefs::memory());
+        window(None).with_state(app).run();
+        return;
+    }
+    // Two copies would each hold a plan in memory and overwrite each other's changes.
+    if !rune::single_instance(APP_ID) {
+        return;
+    }
+    let prefs = Prefs::open(APP_ID);
+    let Some(dirs) = AppDirs::new(APP_ID) else {
+        let reason = "there is no home folder to keep it in".into();
+        let app = App::failed(String::new(), reason, prefs);
+        window(app.saved_placement()).with_state(app).run();
+        return;
     };
-    window(app).run();
+    let path = dirs.data().join("alignak.db");
+    match store::load(&path) {
+        Ok(plan) => {
+            let mut app = App::new(plan, prefs);
+            let window = window(app.saved_placement());
+            let handle = window.handle();
+            app.saver = Saver::new(&path, move |result| {
+                handle.update(move |app: &mut App, _| app.saved(result));
+            });
+            window.with_state(app).run();
+        }
+        Err(error) => {
+            let app = App::failed(path.display().to_string(), error.to_string(), prefs);
+            window(app.saved_placement()).with_state(app).run();
+        }
+    }
 }

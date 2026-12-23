@@ -21,7 +21,7 @@ impl Window {
     }
 
     pub fn show(app: App, size: (f32, f32)) -> Self {
-        let window = crate::window(app).strict_keys(true);
+        let window = crate::window(None).with_state(app).strict_keys(true);
         let mut window = Self(window.headless_runtime(size, Env::new(true, 1.0)));
         window.settle();
         window

@@ -76,7 +76,7 @@ Notes:
 - `parse_whole::<u32>` rejects negatives, and `parse_whole::<i32>` is for megawatts.
 - `main.rs` allows dead code for `model` and `fixtures`. Phase 3 removes that.
 
-### 2. Storage: done, but not connected to the app
+### 2. Storage: done
 
 Read: `architecture.md` (storage, edits), `docs/reference/schema.sql`, `docs/reference/storage.rs`.
 
@@ -92,14 +92,10 @@ Done when tests cover:
 - a burst of edits producing one save, and an edit just before quitting being kept
 - a failed save being reported, then succeeding on the next try
 
-Still to do, once the shell exists:
+Notes:
 
-- In `main.rs`, except in headless runs: the single-copy check, then `store::load(path)`. On an error, show its text and the path instead of the app, and create no `Saver`.
-- `Saver::new(path, on_save)` in the app, and `Saver::none()` in headless runs and tests. `App::edit` calls `save(&plan, changes)`, which ignores empty changes.
-- `on_save` runs on the writer thread with `Ok(())` or the reason. Send it on with `AppHandle::update`, and set or clear `save_error`.
-- `App::on_quit` commits the draft, then calls `finish()`. That blocks the UI thread, so `on_save` must never wait for the UI. It also means a failure on quit is reported too late to be seen.
-- Test that a value still being typed is saved on quit.
-- Remove the dead code allowance for `store` in `main.rs`.
+- `main.rs` checks for another copy, loads the plan and creates the saver. Headless runs and tests keep `Saver::none()`. `App::saved` hears the result of each save, on the UI thread.
+- Quitting waits for the last save. If that one fails, it is too late for the error bar to show it.
 
 ### 3. Shell and widgets: done
 
@@ -122,7 +118,7 @@ Notes for the pages:
 - Change the plan with `app.edit(..)`, the page with `app.go(..)`, and make IDs with `app::new_id()`.
 - Tests use `ui/testing.rs`: `Window::open(WIDE, page)`, then `click`, `click_field`, `retype`, `press` and so on, with strict keys on. Keys come from `FieldId::key()`, `Page::key()`, and `option(dropdown, choice)`. A dropdown's trigger is `{key}-trigger`, and a row's `-` is `{record:?}-remove`.
 - Remove the dead-code allowances in `main.rs`, `field.rs` and `theme.rs` as the pages start using what they cover.
-- The saver is not connected. `App::edit` and `App::finish` have a comment where it goes. `App::finish` runs from `App::on_quit`; `rune::App::run` never returns, so nothing can be done after it. The `single_instance` check is not made yet either.
+- `App::finish` runs from `App::on_quit`, commits the draft and finishes the saver. `rune::App::run` never returns, so nothing can be done after it.
 
 ### 4. Parts and Machines: not started
 

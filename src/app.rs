@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::model::edit::Edit;
 use crate::model::{FacilityId, MachineId, PartId, Plan, RecipeId};
+use crate::store::Saver;
 use crate::ui::field::{Draft, FieldId};
 use crate::ui::icons::Icons;
 
@@ -27,6 +28,8 @@ pub struct App {
     /// The key of the grid that has keyboard focus.
     pub focused_grid: Option<String>,
     pub confirming_delete: bool,
+    /// Saves nothing until `main` replaces it.
+    pub saver: Saver,
     /// Why the last save failed, until one succeeds.
     pub save_error: Option<String>,
     /// Shown instead of the app, so that nothing can be edited or saved.
@@ -95,6 +98,7 @@ impl App {
             menu: None,
             focused_grid: None,
             confirming_delete: false,
+            saver: Saver::none(),
             save_error: None,
             load_failure: None,
             gallery: false,
@@ -104,6 +108,14 @@ impl App {
             prefs,
             placement: None,
             title: String::new(),
+        }
+    }
+
+    /// An app that only says why there is no plan. It has no saver, so it can't harm the file.
+    pub fn failed(path: String, reason: String, prefs: Prefs) -> Self {
+        Self {
+            load_failure: Some(LoadFailure { path, reason }),
+            ..Self::new(Plan::default(), prefs)
         }
     }
 
@@ -126,7 +138,12 @@ impl App {
             self.leave();
             self.page = self.page.tab().page();
         }
-        // The saver gets `&self.plan` and `changes` here.
+        self.saver.save(&self.plan, changes);
+    }
+
+    /// Hears how each save went.
+    pub fn saved(&mut self, result: Result<(), String>) {
+        self.save_error = result.err();
     }
 
     /// Adds an item to a page's list and selects it.
@@ -267,7 +284,7 @@ impl App {
     /// Settings are only written now, so that dragging the window never touches the disk.
     pub fn finish(&mut self) {
         self.commit_draft();
-        // The saver finishes here.
+        self.saver.finish();
         let collapsed: Vec<_> = self
             .collapsed
             .iter()
@@ -292,6 +309,9 @@ impl App {
     }
 
     pub fn title(&self) -> String {
+        if self.load_failure.is_some() {
+            return NAME.into();
+        }
         let tab = self.page.tab().title();
         match self.page.selection(&self.plan) {
             Some(name) => format!("{NAME} - {tab} - {name}"),

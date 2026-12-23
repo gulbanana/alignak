@@ -13,6 +13,7 @@ use crate::fixtures::process;
 use crate::model::edit::{Edit, PartEdit, Record};
 use crate::model::query::Icon;
 use crate::model::{FacilityId, Plan, RecipeId};
+use crate::store::{self, Saver};
 
 fn name(window: &Window) -> &str {
     &window.app().plan.facilities[&FRAME_WORKS].name
@@ -241,6 +242,39 @@ fn quitting_commits_the_draft() {
 }
 
 #[test]
+fn quitting_saves_what_is_being_typed() {
+    let folder = std::env::temp_dir().join(format!("alignak-quit-{}", std::process::id()));
+    let path = folder.join("alignak.db");
+    let mut app = App::new(store::load(&path).unwrap(), Prefs::memory());
+    app.saver = Saver::new(&path, |result| result.unwrap());
+    let mut window = Window::show(app, WIDE);
+    window.click("add");
+    let Page::Facilities(Some(id)) = window.app().page() else {
+        panic!("the new facility is selected");
+    };
+    window.click_field(FieldId::FacilityName(id));
+    window.retype("Mill");
+    window.0.request_quit(rune::QuitReason::User);
+    let saved = store::load(&path).unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(saved.facilities[&id].name, "Mill");
+}
+
+#[test]
+fn a_failed_save_shows_until_one_succeeds() {
+    let mut window = Window::open(WIDE, Page::Statistics);
+    assert!(!window.has("save-error"));
+    window.0.state.saved(Err("the disk is full".into()));
+    window.settle();
+    assert!(window.has("save-error"));
+    window.click(Tab::Parts.title());
+    assert!(window.has("save-error"));
+    window.0.state.saved(Ok(()));
+    window.settle();
+    assert!(!window.has("save-error"));
+}
+
+#[test]
 fn deleting_asks_first() {
     let mut window = Window::open(WIDE, FRAME_WORKS_PAGE);
     window.click("delete");
@@ -296,11 +330,7 @@ fn an_empty_list_offers_add() {
 
 #[test]
 fn an_unreadable_plan_shows_nothing_else() {
-    let mut app = App::new(Plan::default(), Prefs::memory());
-    app.load_failure = Some(crate::app::LoadFailure {
-        path: "plan.db".into(),
-        reason: "It is damaged".into(),
-    });
+    let app = App::failed("plan.db".into(), "it is damaged".into(), Prefs::memory());
     let mut window = Window::show(app, WIDE);
     assert!(!window.has("tabs"));
     window.click("quit");

@@ -142,7 +142,7 @@ fn load_failure(failure: &LoadFailure) -> El {
         .gap(PADDING)
         .fill(theme.content)
         .child(paragraph(&format!("{NAME} couldn't open your plan")).font(style(LARGE)))
-        .child(paragraph(&failure.reason))
+        .child(paragraph(&format!("Reason: {}.", failure.reason)))
         .child(paragraph(&failure.path).color(theme.text_sub))
         .child(paragraph(
             "The file has not been changed. Nothing can be edited until it opens.",
