@@ -137,7 +137,7 @@ Notes for phases 5 and 6:
 - In tests, `Window::open_plan(plan, size, page)` opens another fixture, and `window.choose_file(path)` answers the file dialog. The same recipe can be linked twice on a page, so click `recipes/{key}` or `used-in/{key}`.
 - The remaining dead-code allowances in `main.rs` and `field.rs` cover fields and queries that phases 5 to 7 use.
 
-### 5. Recipes: not started
+### 5. Recipes: done
 
 Read: `rune.md`, `behaviour.md` (list and detail pages, controls, recipe).
 

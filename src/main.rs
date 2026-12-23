@@ -11,6 +11,7 @@ use rune::prefs::Prefs;
 use rune::{AppSpec, WindowPlacement};
 
 use app::{App, LoadFailure, NAME, Page, Tab};
+use fixtures::byproduct::MAKE_PLASTIC;
 use fixtures::generator::COAL_GENERATOR;
 use fixtures::main::{FRAME_WORKS, IRON_PLATE, MAKE_MODULAR_FRAME, SMELTER};
 use model::edit::{Edit, PartEdit, Record};
@@ -29,6 +30,10 @@ const SCENES: &[Scene] = &[
     ("facilities-list", |_| {}),
     ("recipes", |app| {
         app.go(Page::Recipes(Some(MAKE_MODULAR_FRAME)))
+    }),
+    ("recipes-byproducts", |app| {
+        app.plan = fixtures::byproduct::plan();
+        app.go(Page::Recipes(Some(MAKE_PLASTIC)))
     }),
     // The amplifier's picture stands in for the part's own.
     ("parts", |app| {
