@@ -50,7 +50,7 @@ impl Ui<'_> {
         let recipe = &plan.recipes[&id];
         let page = Page::Recipes(Some(id));
         let machine = recipe.machine.and_then(|id| plan.machines.get(&id));
-        let cost = machine.map_or(String::new(), |machine| format!("{}MW", machine.megawatts));
+        let cost = machine.map_or(String::new(), |machine| usage(machine.megawatts.into()));
         let icons = self.icon_strip(
             &recipe_inputs(plan, recipe),
             &recipe_outputs(plan, recipe),
@@ -159,10 +159,11 @@ pub fn two_lines(name: &str, cost: &str, icons: El, corner: El) -> El {
 mod tests {
     use super::*;
     use crate::app::new_id;
+    use crate::fixtures::generator;
     use crate::fixtures::main::*;
     use crate::model::edit::{Edit, ItemEdit};
     use crate::model::{ItemId, Plan};
-    use crate::ui::testing::{WIDE, Window};
+    use crate::ui::testing::{WIDE, Window, texts};
 
     const ON_SMELTER: Page = Page::Machines(Some(SMELTER));
 
@@ -207,6 +208,18 @@ mod tests {
                 "7.5", "140", "5", "12", "3", "2", "90", "250", "15", "30", "60", "5"
             ]
         );
+    }
+
+    #[test]
+    fn a_recipe_shows_power_as_a_facility_does() {
+        let window = Window::open(WIDE, Page::Recipes(None));
+        let row = |id| Page::Recipes(Some(id)).key();
+        let shown = texts(&window, &row(MAKE_MODULAR_FRAME));
+        assert_eq!(shown, ["Modular Frame", "15.0 MW"]);
+
+        let window = Window::open_plan(generator::plan(), WIDE, Page::Recipes(None));
+        let shown = texts(&window, &row(generator::BURN_COAL));
+        assert_eq!(shown, ["Coal Power", "+75.0 MW"]);
     }
 
     #[test]

@@ -138,6 +138,16 @@ pub fn picture(width: u32, height: u32, colour: [u8; 4]) -> Vec<u8> {
     rune::encode_png_rgba8(width, height, &pixels).unwrap()
 }
 
+/// The text inside an element, in reading order.
+pub fn texts(window: &Window, key: &str) -> Vec<String> {
+    let within = format!("{key}/");
+    let elements = window.0.elements().into_iter();
+    elements
+        .filter(|element| element.path.contains(&within))
+        .filter_map(|element| element.text)
+        .collect()
+}
+
 /// The option for one choice in an open dropdown.
 pub fn option(dropdown: &str, choice: impl std::fmt::Debug) -> String {
     format!("{dropdown}-option-{choice:?}")

@@ -72,7 +72,7 @@ Compare text without regard to case, then break ties by ID so the order is stabl
 ### Rows
 
 - **Part, machine:** a 64-point icon and the name.
-- **Recipe:** name, then `{megawatts}MW` on the right (blank without a machine). Below, ingredient icons, an arrow and product icons, with the machine's icon on the right.
+- **Recipe:** name, then the machine's power on the right, written as for a facility (blank without a machine). Below, ingredient icons, an arrow and product icons, with the machine's icon on the right.
 - **Facility:** name, then power on the right. Below, input icons, an arrow and output icons, with notes on the right. If anything is missing the whole row has the secondary background, even when selected.
 
 Icons in recipe and facility rows are 32 points and show the rate as a tooltip. Input icons scroll sideways past four.
@@ -175,7 +175,7 @@ Facility power is the sum of its processes.
 | -75 | 2.5 | 0 | no | -187.5 |
 | 4 | 0 | 2 | no | 0.0 |
 
-**Power text:** nothing for 0, `137.6 MW` below 1000, `1.4 GW` from there. Round to one decimal place before comparing, so 999.96 is `1.0 GW`. In facility rows and editors, generation has a leading `+`.
+**Power text:** nothing for 0, `137.6 MW` below 1000, `1.4 GW` from there. Round to one decimal place before comparing, so 999.96 is `1.0 GW`. In rows and facility editors, generation has a leading `+`.
 
 **Augmenter boost:** 10% of all generation per augmenter, counting every generating process, including those in facilities that are net consumers.
 
@@ -205,6 +205,7 @@ Facility power is the sum of its processes.
 | The panel stops at 1080 wide, with the page colour on either side | Its background fills the window; only its contents stop at 1080 | It looked like a drawing fault in a desktop window |
 | Tabs are above the page, always in line with it | On a Mac they are in the title bar, moved right when the window's buttons are in the way | It saves a title bar |
 | The tab bar is 40 high, with titles in the 24-point text, and buttons have 20-point text | The bar is 32 high, and both have smaller text in semibold capitals | It suits a desktop better, and 32 is the height of a Mac's title bar, below which a tab wouldn't drag the window |
+| A recipe's power is `15MW`, unlike a facility's, and `-75MW` for a generator | It is written as a facility's is: `15.0 MW` and `+75.0 MW` | One style for all power |
 | Everything is typed in by hand | Parts, machines and recipes can be imported from the game | It is hundreds of records |
 
 Known and left alone: amplification is all or nothing, though the game [boosts output by 25% to 100%](https://satisfactory.wiki.gg/wiki/Production_Amplifier) depending on how many slots are filled.

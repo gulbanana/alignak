@@ -240,7 +240,7 @@ mod tests {
     };
     use crate::model::edit::{MachineEdit, RecipeEdit};
     use crate::model::{Facility, MachineId, Plan, RecipeId};
-    use crate::ui::testing::{NARROW, WIDE, Window, option};
+    use crate::ui::testing::{NARROW, WIDE, Window, option, texts};
     use crate::ui::theme::theme;
 
     const FRAME_WORKS_PAGE: Page = Page::Facilities(Some(FRAME_WORKS));
@@ -259,16 +259,6 @@ mod tests {
 
     fn row(facility: FacilityId) -> String {
         Page::Facilities(Some(facility)).key()
-    }
-
-    /// The text inside an element, in reading order.
-    fn texts(window: &Window, key: &str) -> Vec<String> {
-        let within = format!("{key}/");
-        let elements = window.0.elements().into_iter();
-        elements
-            .filter(|element| element.path.contains(&within))
-            .filter_map(|element| element.text)
-            .collect()
     }
 
     /// The parts a dropdown offers, leaving it closed.

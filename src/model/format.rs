@@ -22,7 +22,7 @@ pub fn power(megawatts: f64) -> String {
     }
 }
 
-/// Power used by a facility, with a `+` if it generates.
+/// Power used by a facility or machine, with a `+` if it generates.
 pub fn usage(megawatts: f64) -> String {
     let sign = if to_tenth(megawatts) < 0.0 { "+" } else { "" };
     format!("{sign}{}", power(megawatts))
