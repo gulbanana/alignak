@@ -1,3 +1,8 @@
+// Nothing uses these yet. Phase 3 removes both allowances.
+#[allow(dead_code)]
+mod fixtures;
+#[allow(dead_code)]
+mod model;
 mod ui;
 
 use rune::color::hex;

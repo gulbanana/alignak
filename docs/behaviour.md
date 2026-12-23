@@ -80,7 +80,8 @@ Icons in recipe and facility rows are 32 points and show the rate as a tooltip. 
 The cross is `Icon_Cross.png`. It stands in for any part or machine that has no icon of its own, and for the machine in a recipe row that has none.
 
 - Recipe inputs: ingredients by part category, then name. With none, a single cross icon.
-- Recipe outputs: products, then byproducts, each sorted that way. With no product: the machine's special output, else the cross.
+- Recipe outputs: products, then byproducts, each sorted that way. With no product, or one whose part is empty: only the machine's special output, else the cross, even if there are byproducts.
+- In facility rows, parts appear in the order they are first met: transfers, then missing or excess amounts.
 - Facility inputs: one icon per part, adding up transfers that have both a source and a part, plus missing amounts. With none, no icons and no arrow.
 - Facility outputs: one icon per part, adding up transfers that have both a destination and a part, plus excess amounts, followed by a power icon if any process has that special output. With no parts at all: every special output, else the cross.
 
@@ -132,7 +133,7 @@ At 24 points, each line a label on the left and an amount on the right:
 
 1. Generation by facility category, green, then a rule and `+` total if there is any. A facility counts here if its total power is negative.
 2. Consumption by category, red, then a rule and `-` total if there is more than one line. A facility counts here if its total power is positive.
-3. **Alien Power Augmenters**, an editable count that is saved. Above zero, a rule and `+` the boost.
+3. **Alien Power Augmenters**, an editable count that is saved. Above zero, a rule and `+` the boost, or `0.0 MW` if nothing generates.
 4. **Net** in italics: generation plus boost minus consumption, with `+` for a surplus and `-` for a deficit. Exactly zero is `0.0 MW` with no sign.
 
 Categories are sorted by name, and their lines have no sign. One category can appear in both lists. With an empty plan only the augmenter line and Net appear.
@@ -156,7 +157,7 @@ Below zero is missing; above zero is excess. List them in the order the parts ar
 1. Whole machines run at 100%. A fraction adds one machine at that percentage.
 2. Each shard adds 50 points, dealt in turn to the whole machines, or to the fractional one if it is alone.
 3. Each machine uses `MW × (clock / 100) ^ 1.321928`, or `MW × clock / 100` if MW is negative.
-4. Add them up, multiply by 4 if amplified, and round to one decimal place.
+4. Add them up, multiply by 4 if amplified, and round to one decimal place, halves to the even digit.
 
 Facility power is the sum of its processes.
 
@@ -172,7 +173,7 @@ Facility power is the sum of its processes.
 | -75 | 2.5 | 0 | no | -187.5 |
 | 4 | 0 | 2 | no | 0.0 |
 
-**Power text:** nothing for 0, `137.6 MW` below 1000, `1.4 GW` from there. In facility rows and editors, generation has a leading `+`.
+**Power text:** nothing for 0, `137.6 MW` below 1000, `1.4 GW` from there. Round to one decimal place before comparing, so 999.96 is `1.0 GW`. In facility rows and editors, generation has a leading `+`.
 
 **Augmenter boost:** 10% of all generation per augmenter, counting every generating process, including those in facilities that are net consumers.
 

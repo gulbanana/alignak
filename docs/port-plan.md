@@ -34,7 +34,7 @@ Done when: the window opens, and `--snap` writes a PNG.
 
 Note: the embedded images are constants in `src/ui/assets.rs`. The `assets` scene in `main.rs` is a placeholder for the shell to replace.
 
-### 1. Model: not started
+### 1. Model: done
 
 Read: `behaviour.md` (all but the look), `architecture.md` (model).
 
@@ -67,6 +67,14 @@ Read: `behaviour.md` (all but the look), `architecture.md` (model).
 - Add separate fixtures for a generator, an amplified process, alternates of one recipe, a byproduct, special outputs, and a facility with half-filled rows.
 
 Done when: tests cover every facility in that table, every row of the power table, every rule listed under Edits, the exact `Changes` from every kind of edit, sorting and grouping, icon selection for rows, and balanced fractional rates that must not be reported as missing.
+
+Notes:
+
+- `fixtures::all()` lists every fixture by name. Each is a module with `plan()` and constants for its records, such as `fixtures::main::FRAME_WORKS`. The facility called "Smelter" is `SMELTERY`, because `SMELTER` is the machine. `fixtures::item(recipe, n)` and `fixtures::process(facility, n)` give the IDs of rows.
+- `fixtures::every_edit(&plan)` (tests only) is a sequence covering every kind of edit on any fixture. Phase 2 can save and reload after each one.
+- `query::Icon` says which icon a row shows, not whether the part has a picture. The UI draws the cross for a part or machine without one.
+- `parse_whole::<u32>` rejects negatives, and `parse_whole::<i32>` is for megawatts.
+- `main.rs` allows dead code for `model` and `fixtures`. Phase 3 removes that.
 
 ### 2. Storage: not started
 

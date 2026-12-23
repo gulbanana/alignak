@@ -8,7 +8,7 @@ One binary crate. State lives in one struct, the view is a function of it, and t
                                    └──► Changes ──► writer thread ──► SQLite, after 500 ms of quiet
 ```
 
-The type and function names below are a design, not existing code. Adjust them when the code argues back, and update this file.
+`model/` and `fixtures.rs` exist, and the names below match them. The rest is a design. Adjust it when the code argues back, and update this file.
 
 ## Modules
 
@@ -17,14 +17,14 @@ src/
   main.rs           window setup, scenes, wiring
   app.rs            App (all state), navigation, page selection, new IDs
   store.rs          SQLite: schema, load, save, the writer thread. No Rune
-  fixtures.rs       sample plan for scenes and tests
+  fixtures.rs       sample plans for scenes and tests
   model/            no Rune, no I/O
     mod.rs          Plan, entities, IDs
     edit.rs         Edit, Changes, Plan::apply
-    balance.rs      net amounts, missing, excess, local parts, machine counts
+    balance.rs      missing, excess, machine counts
     power.rs        clock speeds, power, statistics
-    query.rs        sorting, grouping, alternates, recipes making or using a part
-    format.rs       power and quantity text
+    query.rs        sorting, grouping, alternates, local parts, recipes making or using a part, row icons
+    format.rs       power and quantity text, parsing typed numbers
   ui/
     theme.rs        colours, sizes, text styles, the Kit
     layout.rs       shell, tab bar, list-and-detail container
@@ -48,17 +48,17 @@ pub struct PartId(Uuid);         // a newtype for each kind of thing
 pub struct Plan {
     pub parts: BTreeMap<PartId, Part>,
     pub machines: BTreeMap<MachineId, Machine>,
-    pub recipes: BTreeMap<RecipeId, Recipe>,        // owns Vec<Item>
-    pub facilities: BTreeMap<FacilityId, Facility>, // owns Vec<Process>
+    pub recipes: BTreeMap<RecipeId, Recipe>,        // owns BTreeMap<ItemId, Item>
+    pub facilities: BTreeMap<FacilityId, Facility>, // owns BTreeMap<ProcessId, Process>
     pub transfers: BTreeMap<TransferId, Transfer>,  // from, to and part are all Option
     pub augmenters: u32,
 }
 ```
 
 - **Relational in memory.** Things refer to each other by ID and are looked up in the plan, so there is no object graph to load, and no way to forget part of one. The database mirrors this structure, but no screen ever queries it.
-- **Items and processes have IDs too.** Row keys and field IDs must survive another row being removed, so never identify a row by its index.
+- **Items and processes have IDs too.** Row keys and field IDs must survive another row being removed, so never identify a row by its index. They are held in maps, so row order is always ID order, both before and after a reload.
 - **Icons are `Option<Arc<[u8]>>`**, holding PNG bytes, so that copying the plan stays cheap.
-- **Derived values are plain functions**, such as `balance(&Plan, FacilityId)`. Call them from the view. Add caching (`Selector` in Rune) only after measuring a problem.
+- **Derived values are plain functions**, such as `balance(&Plan, FacilityId)`. Given a facility that no longer exists, they return nothing rather than panic. Call them from the view. Add caching (`Selector` in Rune) only after measuring a problem.
 - **Use `f64`**, and treat anything below 0.0005 per minute as zero, which is what displays as 0 at three decimal places. Put that threshold in one place.
 - **Special outputs are an enum**, not Akycha's negative IDs.
 
@@ -84,7 +84,7 @@ pub enum Edit {
     Facility(FacilityId, FacilityEdit),
     Process(FacilityId, ProcessId, ProcessEdit),
     Transfer(TransferId, TransferEdit),
-    Delete(Record),                     // any record, including rows
+    Delete(Record),                     // any record but Augmenters, including rows
     Augmenters(u32),
 }
 
@@ -109,7 +109,7 @@ impl Plan {
 - Removing a recipe's product promotes its first byproduct.
 - Every record affected by those rules is in the returned `Changes`. Deleting a part, for example, also reports each item and transfer that used it. Missing one means the database disagrees with the screen, so test this for every edit.
 
-Edits set values and never adjust them ("machines is 5", not "add 1"), so applying one twice does no harm. Undo isn't in the port, because Akycha has none, but this shape makes it easy to add.
+Edits set values and never adjust them ("machines is 5", not "add 1"), so applying one twice does no harm. Setting a value to what it already was returns empty `Changes`, so there is nothing to save. References can be set but not cleared, as in the UI; only deleting something empties them. Undo isn't in the port, because Akycha has none, but this shape makes it easy to add.
 
 ## App state
 
