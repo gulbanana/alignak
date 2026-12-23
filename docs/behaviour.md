@@ -52,6 +52,7 @@ Facilities, Recipes, Parts and Machines share this layout.
 - The list is grouped by category under orange headers. Each header has a chevron and collapses its group. Collapsed groups are remembered between runs, per page and category.
 - **Add** sits in the first header. With no items there is a single header reading "No items", with Add.
 - Add creates an item with defaults, selects it, and leaves it to be edited in place.
+- **Import**, beside Add on Recipes, Parts and Machines, asks for the folder that Satisfactory is installed in, then adds its parts, machines and recipes and corrects those already here. It can be repeated after the game is updated. A bar under the tabs says that it is running and then what it did, until the user goes to another page. `architecture.md` says exactly what it takes from the game and what it leaves alone.
 - Clicking a row selects it. The selected row has the raised background and its arrow turns orange.
 - Deleting the selected item leaves nothing selected.
 - Changes save by themselves, 500 ms after the last one. There is no save button.
@@ -200,5 +201,6 @@ Facility power is the sum of its processes.
 | Delete's question covers part of the field beside it | It takes the field's place in a narrow window, and shortens it in a wide one | There isn't room for both |
 | The label bar over a field ignores what is below it unless that is a single input | It lights up like a grid header | One rule for both |
 | Every kind of machine is a column in one row, however many there are | The columns wrap onto more lines | They would overflow a narrow window |
+| Everything is typed in by hand | Parts, machines and recipes can be imported from the game | It is hundreds of records |
 
 Known and left alone: amplification is all or nothing, though the game [boosts output by 25% to 100%](https://satisfactory.wiki.gg/wiki/Production_Amplifier) depending on how many slots are filled.

@@ -42,6 +42,7 @@ pub enum PartEdit {
     Name(String),
     Category(String),
     Icon(Png),
+    GameId(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -51,12 +52,14 @@ pub enum MachineEdit {
     Icon(Png),
     Megawatts(i32),
     SpecialOutput(Option<SpecialOutput>),
+    GameId(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum RecipeEdit {
     Name(String),
     Machine(MachineId),
+    GameId(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -227,6 +230,7 @@ impl Plan {
                     name: format!("{} (copy)", original.name),
                     machine: original.machine,
                     items: BTreeMap::from([(product, item)]),
+                    game_id: None,
                 };
                 add(&mut self.recipes, id, alternate)?;
                 changes.note(Record::Recipe(id), true);
@@ -238,6 +242,7 @@ impl Plan {
                     PartEdit::Name(name) => set(&mut part.name, name),
                     PartEdit::Category(category) => set(&mut part.category, category),
                     PartEdit::Icon(icon) => set(&mut part.icon, Some(icon)),
+                    PartEdit::GameId(id) => set(&mut part.game_id, Some(id)),
                 };
                 changes.note(Record::Part(id), changed);
             }
@@ -249,6 +254,7 @@ impl Plan {
                     MachineEdit::Icon(icon) => set(&mut machine.icon, Some(icon)),
                     MachineEdit::Megawatts(megawatts) => set(&mut machine.megawatts, megawatts),
                     MachineEdit::SpecialOutput(output) => set(&mut machine.special_output, output),
+                    MachineEdit::GameId(id) => set(&mut machine.game_id, Some(id)),
                 };
                 changes.note(Record::Machine(id), changed);
             }
@@ -259,6 +265,7 @@ impl Plan {
                     RecipeEdit::Machine(machine) => {
                         set(&mut recipe.machine, Some(check(&self.machines, machine)?))
                     }
+                    RecipeEdit::GameId(id) => set(&mut recipe.game_id, Some(id)),
                 };
                 changes.note(Record::Recipe(id), changed);
             }
@@ -479,7 +486,10 @@ mod tests {
             rows.insert(Record::Machine(id), format!("{machine:?}"));
         }
         for (&id, recipe) in &plan.recipes {
-            let row = format!("{:?} {:?}", recipe.name, recipe.machine);
+            let row = format!(
+                "{:?} {:?} {:?}",
+                recipe.name, recipe.machine, recipe.game_id
+            );
             rows.insert(Record::Recipe(id), row);
             for (&item_id, item) in &recipe.items {
                 rows.insert(Record::Item(id, item_id), format!("{item:?}"));
@@ -691,6 +701,7 @@ mod tests {
         assert_eq!(
             plan.recipes[&NEW_RECIPE],
             Recipe {
+                game_id: None,
                 name: "Screws (copy)".into(),
                 machine: Some(main::CONSTRUCTOR),
                 items: [(NEW_ITEM, item)].into(),

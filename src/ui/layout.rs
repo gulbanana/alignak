@@ -6,9 +6,9 @@ use rune_kit::ScrollBar;
 use super::Ui;
 use super::assets::Asset;
 use super::theme::{BODY, HEADING, LARGE, LIST_HEADER, PADDING, TAB_BAR, style, theme, words};
-use super::widgets::{Glyph, button, glyph};
+use super::widgets::{Glyph, button, disabled_button, glyph};
 use super::{facilities, gallery, machines, parts, recipes, statistics};
-use crate::app::{App, LoadFailure, NAME, Page, Tab};
+use crate::app::{App, Import, LoadFailure, NAME, Page, Tab};
 use crate::model::query::Group;
 
 /// The widest the page gets, however large the window.
@@ -70,6 +70,7 @@ fn shell(ui: &Ui) -> El {
         .h_full()
         .child(tab_bar(ui))
         .children(ui.app.save_error.as_deref().map(save_error))
+        .children(import_bar(&ui.app.import))
         .child(panel)
 }
 
@@ -122,15 +123,32 @@ fn save_error(reason: &str) -> El {
     alert("save-error", &message)
 }
 
+/// How an import from the game is going, or went.
+fn import_bar(import: &Import) -> Option<El> {
+    match import {
+        Import::None => None,
+        Import::Running(_) => Some(notice("importing", "Importing from Satisfactory…")),
+        Import::Done(message) => Some(notice("imported", message)),
+        Import::Failed(reason) => Some(alert("import-error", reason)),
+    }
+}
+
 /// A bar saying what went wrong.
 pub fn alert(key: &str, message: &str) -> El {
+    bar(key, message).role("alert").fill(theme().error)
+}
+
+/// A bar saying what happened.
+fn notice(key: &str, message: &str) -> El {
+    bar(key, message).role("status").fill(theme().secondary)
+}
+
+fn bar(key: &str, message: &str) -> El {
     row()
         .key(key)
-        .role("alert")
         .w_full()
         .px(PADDING)
         .py(8.0)
-        .fill(theme().error)
         .child(paragraph(message).color(Color::WHITE))
 }
 
@@ -212,7 +230,8 @@ impl Ui<'_> {
             .children(detail)
     }
 
-    /// The current page's list, under a header for each category. The first header has `Add`.
+    /// The current page's list, under a header for each category. The first header has `Add`, and
+    /// `Import` for the kinds of item that the game describes.
     pub fn list<T: Copy>(&self, groups: Vec<Group<'_, T>>, item: impl Fn(T) -> El) -> El {
         let tab = self.app.page().tab();
         let list = col().key("list").w_full();
@@ -232,12 +251,22 @@ impl Ui<'_> {
     fn list_header(&self, title: El, first: bool) -> El {
         let tab = self.app.page().tab();
         let add = first.then(|| button("add", "Add", move |app, _| app.add(tab)).h(LIST_HEADER));
+        let imports = first && matches!(tab, Tab::Recipes | Tab::Parts | Tab::Machines);
+        let import = imports.then(|| {
+            let button = if self.app.importing() {
+                disabled_button("import", "Import")
+            } else {
+                button("import", "Import", |app, tx| app.pick_game(tx))
+            };
+            button.h(LIST_HEADER)
+        });
         row()
             .w_full()
             .h(LIST_HEADER)
             .fill(theme().primary)
             .items_stretch()
             .child(title.grow(1.0).shrink())
+            .children(import)
             .children(add)
     }
 

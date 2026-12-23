@@ -171,6 +171,7 @@ Done from the Mac: the icon, the hidden console, packaging settings, and a type 
 - Saving, then closing with the window's button straight after typing. `alignak.db` should be in the app's folder under `%APPDATA%`, and the text should be there on the next start.
 - Shutting Windows down, cancelling because another app objects, then editing: later edits must still be saved.
 - Starting a second copy, which should bring the first one's window forward and exit.
+- Import: that the folder dialog starts at the game, for Steam and for Epic, and that the icons appear.
 - `cargo build --release`: no console, and the icon in Explorer and on the taskbar.
 - `rune bundle --format win-zip`.
 
@@ -178,7 +179,7 @@ Then replace the unverified notes under "Windows" in `rune.md` with what was fou
 
 ## Later, not part of the port
 
-Importing the game's data, undo, partial amplification, a browser or phone version, and sync. `architecture.md` says what to keep possible.
+Undo, partial amplification, a browser or phone version, and sync. `architecture.md` says what to keep possible.
 
 ### A more desktop-native UI
 

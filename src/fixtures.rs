@@ -513,6 +513,7 @@ pub mod half_filled {
         let mut plan = Plan::default();
         add_part(&mut plan, WIRE, "Wire", "Standard Parts");
         let recipe = |name: &str, items: Vec<(ItemId, Item)>| Recipe {
+            game_id: None,
             name: name.into(),
             machine: None,
             items: items.into_iter().collect(),
@@ -585,6 +586,7 @@ fn add_part(plan: &mut Plan, id: PartId, name: &str, category: &str) {
         name: name.into(),
         category: category.into(),
         icon: None,
+        game_id: None,
     };
     plan.parts.insert(id, part);
 }
@@ -627,6 +629,7 @@ fn add_recipe(
         name: name.into(),
         machine: Some(machine),
         items,
+        game_id: None,
     };
     plan.recipes.insert(id, recipe);
 }
@@ -734,9 +737,11 @@ pub fn every_edit(plan: &Plan) -> Vec<Edit> {
         Part(part, PartEdit::Name("Süßstoff 'x'".into())),
         Part(part, PartEdit::Category("Odds and ends".into())),
         Part(part, PartEdit::Icon([1, 2, 3].into())),
+        Part(part, PartEdit::GameId("Desc_X_C".into())),
         Machine(machine, MachineEdit::Name("Press".into())),
         Machine(machine, MachineEdit::Plural("Presses".into())),
         Machine(machine, MachineEdit::Icon([4, 5].into())),
+        Machine(machine, MachineEdit::GameId("Build_X_C".into())),
         Machine(machine, MachineEdit::Megawatts(-7)),
     ]);
     for output in [
@@ -753,6 +758,7 @@ pub fn every_edit(plan: &Plan) -> Vec<Edit> {
             MachineEdit::SpecialOutput(Some(SpecialOutput::Power)),
         ),
         Recipe(recipe, RecipeEdit::Name("Pressing".into())),
+        Recipe(recipe, RecipeEdit::GameId("Recipe_X_C".into())),
         Recipe(recipe, RecipeEdit::Machine(machine)),
         // No change.
         Recipe(recipe, RecipeEdit::Machine(machine)),

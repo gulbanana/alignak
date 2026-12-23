@@ -1,13 +1,16 @@
 //! All state, and the only ways to change it.
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 
 use rune::prefs::Prefs;
+use rune::task::{self, Reply};
 use rune::{FileDialogOptions, Key, KeyEvent, PointerButton, Tx, Waker, WindowPlacement};
 use rune_kit::ComboboxState;
 use uuid::Uuid;
 
-use crate::model::edit::{Edit, MachineEdit, PartEdit, Record};
+use crate::game;
+use crate::model::edit::{Changes, Edit, MachineEdit, PartEdit, Record};
 use crate::model::{FacilityId, MachineId, PartId, Plan, Png, RecipeId};
 use crate::store::Saver;
 use crate::ui::field::{Draft, FieldId};
@@ -17,6 +20,7 @@ pub const NAME: &str = "Alignak";
 
 const COLLAPSED: &str = "collapsed";
 const PLACEMENT: &str = "window";
+const GAME: &str = "game";
 
 pub struct App {
     pub plan: Plan,
@@ -32,6 +36,10 @@ pub struct App {
     pub confirming_delete: bool,
     /// Why the last file picked for a part or machine didn't become its icon.
     pub icon_error: Option<(Record, String)>,
+    /// How the last import from the game is going, or went.
+    pub import: Import,
+    /// Where the game was last imported from, or was found. The folder dialog starts there.
+    pub game: Option<PathBuf>,
     /// Saves nothing until `main` replaces it.
     pub saver: Saver,
     /// Why the last save failed, until one succeeds.
@@ -46,6 +54,17 @@ pub struct App {
     prefs: Prefs,
     placement: Option<WindowPlacement>,
     title: String,
+    waker: Option<Waker>,
+}
+
+/// An import from the game. Its result shows until the user goes to another page.
+#[derive(Default)]
+pub enum Import {
+    #[default]
+    None,
+    Running(Reply<Result<game::Import, String>>),
+    Done(String),
+    Failed(String),
 }
 
 pub struct Menu {
@@ -104,6 +123,8 @@ impl App {
             focused_grid: None,
             confirming_delete: false,
             icon_error: None,
+            import: Import::None,
+            game: prefs.get::<String>(GAME).map(PathBuf::from),
             saver: Saver::none(),
             save_error: None,
             load_failure: None,
@@ -114,6 +135,7 @@ impl App {
             prefs,
             placement: None,
             title: String::new(),
+            waker: None,
         }
     }
 
@@ -129,22 +151,32 @@ impl App {
         self.page
     }
 
-    /// Makes one change to the plan. Every change goes through here.
+    /// Makes one change to the plan.
+    pub fn edit(&mut self, edit: Edit) {
+        self.edit_all([edit]);
+    }
+
+    /// Makes several changes to the plan and saves them together. Every change goes through here.
+    /// Returns what they altered.
     ///
     /// An edit the plan refuses is dropped: it can only be a late one, for something just deleted.
-    pub fn edit(&mut self, edit: Edit) {
-        let Ok(changes) = self.plan.apply(edit) else {
-            return;
-        };
+    pub fn edit_all(&mut self, edits: impl IntoIterator<Item = Edit>) -> Changes {
+        let mut changes = Changes::default();
+        for edit in edits {
+            if let Ok(more) = self.plan.apply(edit) {
+                changes.merge(more);
+            }
+        }
         if changes.is_empty() {
-            return;
+            return changes;
         }
         self.icons.refresh(&self.plan, changes.iter());
         if !self.page.exists(&self.plan) {
             self.leave();
             self.page = self.page.tab().page();
         }
-        self.saver.save(&self.plan, changes);
+        self.saver.save(&self.plan, changes.clone());
+        changes
     }
 
     /// Hears how each save went.
@@ -202,6 +234,64 @@ impl App {
         self.focused_grid = None;
         self.confirming_delete = false;
         self.icon_error = None;
+        if !self.importing() {
+            self.import = Import::None;
+        }
+    }
+
+    pub fn importing(&self) -> bool {
+        matches!(self.import, Import::Running(_))
+    }
+
+    /// Asks where the game is, and imports its parts, machines and recipes.
+    pub fn pick_game(&mut self, tx: &mut Tx) {
+        let mut options = FileDialogOptions::new()
+            .message("Choose the folder that Satisfactory is installed in")
+            .confirm_label("Import")
+            .add_to_recent(false);
+        options.directory = self.game.clone();
+        tx.open_folder(options, |app: &mut App, answer, _| match answer {
+            Ok(Some(folder)) => app.import(folder),
+            Ok(None) => {}
+            Err(error) => app.import = Import::Failed(error.to_string()),
+        });
+    }
+
+    /// Starts reading the game in the background. Two at once would add everything twice.
+    fn import(&mut self, folder: PathBuf) {
+        if self.importing() {
+            return;
+        }
+        self.game = Some(folder.clone());
+        let work = move || game::read(&folder);
+        self.import = match task::spawn_reply("import game", self.waker.clone(), work) {
+            Ok(reply) => Import::Running(reply),
+            Err(error) => Import::Failed(error.to_string()),
+        };
+    }
+
+    /// Brings the plan into line with the game, once it has been read. Returns whether it had.
+    fn finish_import(&mut self) -> bool {
+        let Import::Running(reply) = &mut self.import else {
+            return false;
+        };
+        let Some(result) = reply.take() else {
+            return false;
+        };
+        let result = result.map_err(|error| format!("The import failed: {error}."));
+        self.import = match result.flatten() {
+            Ok(import) => {
+                let edits = import.catalogue.edits(&self.plan, new_id);
+                let changes = self.edit_all(edits);
+                let mut message = summary(&changes);
+                if let Some(problem) = import.icon_problem {
+                    message = format!("{message} {problem}");
+                }
+                Import::Done(message)
+            }
+            Err(error) => Import::Failed(error),
+        };
+        true
     }
 
     /// Asks for a file to use as the icon of a part or machine.
@@ -352,6 +442,9 @@ impl App {
             .collect();
         // Losing a setting isn't worth interrupting a quit for.
         let _ = self.prefs.set(COLLAPSED, &collapsed);
+        if let Some(game) = self.game.as_ref().and_then(|path| path.to_str()) {
+            let _ = self.prefs.set(GAME, &game.to_owned());
+        }
         if let Some(placement) = self.placement {
             let (position, size) = placement
                 .restore
@@ -383,7 +476,8 @@ impl App {
 /// What the window calls.
 impl App {
     pub fn setup(&mut self, waker: Waker) {
-        self.icons.start(waker, &self.plan);
+        self.icons.start(waker.clone(), &self.plan);
+        self.waker = Some(waker);
     }
 
     /// Runs after every event.
@@ -395,7 +489,7 @@ impl App {
         }
         let imported = self.icons.imported();
         // Nothing on screen depends on the title.
-        let changed = !imported.is_empty();
+        let changed = self.finish_import() | !imported.is_empty();
         for (record, result) in imported {
             self.icon_imported(record, result);
         }
@@ -454,6 +548,34 @@ impl App {
     pub fn on_quit(&mut self, _tx: &mut Tx) {
         self.finish();
     }
+}
+
+/// What an import did, counting a recipe whose items changed as changed itself.
+fn summary(changes: &Changes) -> String {
+    let (mut parts, mut machines, mut recipes) = (0, 0, BTreeSet::new());
+    for record in changes.iter() {
+        match record {
+            Record::Part(_) => parts += 1,
+            Record::Machine(_) => machines += 1,
+            Record::Recipe(id) | Record::Item(id, _) => {
+                recipes.insert(id);
+            }
+            _ => {}
+        }
+    }
+    if changes.is_empty() {
+        return "Everything in the game was already here.".into();
+    }
+    let count = |count: usize, thing| match count {
+        1 => format!("1 {thing}"),
+        count => format!("{count} {thing}s"),
+    };
+    format!(
+        "Added or updated {}, {} and {}.",
+        count(parts, "part"),
+        count(machines, "machine"),
+        count(recipes.len(), "recipe"),
+    )
 }
 
 impl History {

@@ -10,6 +10,7 @@ use super::theme::theme;
 use crate::app::{App, Page, Tab};
 use crate::fixtures::main::*;
 use crate::fixtures::process;
+use crate::game::testing::Install;
 use crate::model::edit::{Edit, PartEdit, Record};
 use crate::model::query::Icon;
 use crate::model::{FacilityId, Plan, RecipeId};
@@ -568,4 +569,62 @@ fn a_new_picture_replaces_the_old_one() {
     }
     window.0.state.edit(Edit::Delete(Record::Part(SCREWS)));
     assert_eq!(shown(&window), cross);
+}
+
+#[test]
+fn importing_from_the_game() {
+    let install = Install::new("window");
+    let mut window = Window::open_plan(Plan::default(), WIDE, Page::Facilities(None));
+    // The game doesn't know about facilities.
+    assert!(window.has("add") && !window.has("import"));
+    window.click("Recipes");
+    window.click("import");
+    window.choose_file(None);
+    assert_eq!(window.app().plan, Plan::default());
+
+    window.click("import");
+    window.choose_file(Some(&install.0));
+    assert!(window.has("imported"));
+    let plan = window.app().plan.clone();
+    let count = (plan.parts.len(), plan.machines.len(), plan.recipes.len());
+    assert_eq!(count, (2, 2, 3));
+    let (&ice, part) = plan.parts.last_key_value().unwrap();
+    assert_eq!(part.name, "Ice");
+    assert!(window.app().icons.get(Icon::Part(ice)).is_some());
+    let recipe = Page::Recipes(plan.recipes.keys().next().copied());
+    assert!(window.has(&recipe.key()));
+
+    // Another changes nothing, and going elsewhere puts its result away.
+    window.click("import");
+    window.choose_file(Some(&install.0));
+    assert_eq!(window.app().plan, plan);
+    assert!(window.has("imported"));
+    window.click("Parts");
+    assert!(!window.has("imported"));
+}
+
+#[test]
+fn an_import_from_the_wrong_folder_says_so() {
+    let mut window = Window::open(NARROW, Page::Parts(None));
+    window.click("import");
+    window.choose_file(Some(&std::env::temp_dir()));
+    assert!(window.has("import-error"));
+    assert_eq!(window.app().plan, plan());
+    window.click("Machines");
+    assert!(!window.has("import-error"));
+}
+
+#[test]
+fn an_import_is_saved() {
+    let install = Install::new("saved");
+    let path = install.0.join("alignak.db");
+    let mut app = App::new(store::load(&path).unwrap(), Prefs::memory());
+    app.saver = Saver::new(&path, |result| result.unwrap());
+    app.go(Page::Parts(None));
+    let mut window = Window::show(app, WIDE);
+    window.click("import");
+    window.choose_file(Some(&install.0));
+    window.0.state.finish();
+    assert_eq!(store::load(&path).unwrap(), window.app().plan);
+    assert_eq!(window.app().plan.parts.len(), 2);
 }

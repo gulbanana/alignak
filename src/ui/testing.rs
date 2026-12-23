@@ -55,12 +55,12 @@ impl Window {
         self.click(&field.key());
     }
 
-    /// Answers the open file dialog, and waits for the file to be read.
+    /// Answers the open file or folder dialog, and waits for the choice to be read.
     pub fn choose_file(&mut self, path: Option<&Path>) {
         self.0.resolve_file_dialog(path.map(Into::into)).unwrap();
         self.settle();
         let start = Instant::now();
-        while self.app().icons.importing() {
+        while self.app().icons.importing() || self.app().importing() {
             assert!(start.elapsed() < Duration::from_secs(10), "still reading");
             std::thread::sleep(Duration::from_millis(1));
             self.0.frame(1.0 / 60.0);

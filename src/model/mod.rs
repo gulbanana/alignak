@@ -1,6 +1,7 @@
 //! The plan and everything computed from it. No Rune, no I/O, no clock.
 
 pub mod balance;
+pub mod catalogue;
 pub mod edit;
 pub mod format;
 pub mod power;
@@ -43,6 +44,8 @@ pub struct Part {
     pub name: String,
     pub category: String,
     pub icon: Option<Png>,
+    /// What the game calls it, if it was imported. Another import finds it by this.
+    pub game_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -54,6 +57,8 @@ pub struct Machine {
     /// Negative: a generator.
     pub megawatts: i32,
     pub special_output: Option<SpecialOutput>,
+    /// What the game calls it, if it was imported. Another import finds it by this.
+    pub game_id: Option<String>,
 }
 
 /// Something a machine makes that isn't a part.
@@ -69,6 +74,8 @@ pub struct Recipe {
     pub name: String,
     pub machine: Option<MachineId>,
     pub items: BTreeMap<ItemId, Item>,
+    /// What the game calls it, if it was imported. Another import finds it by this.
+    pub game_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -119,6 +126,7 @@ impl Default for Part {
             name: "New Part".into(),
             category: "Standard Parts".into(),
             icon: None,
+            game_id: None,
         }
     }
 }
@@ -131,6 +139,7 @@ impl Default for Machine {
             icon: None,
             megawatts: 0,
             special_output: None,
+            game_id: None,
         }
     }
 }
@@ -141,6 +150,7 @@ impl Default for Recipe {
             name: "New Recipe".into(),
             machine: None,
             items: BTreeMap::new(),
+            game_id: None,
         }
     }
 }

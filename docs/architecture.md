@@ -18,10 +18,17 @@ src/
   app.rs            App (all state), navigation, page selection, new IDs
   store.rs          SQLite: schema, load, save, the writer thread. No Rune
   fixtures.rs       sample plans for scenes and tests
+  game/             reads an installed copy of the game. No Rune but its PNG encoder
+    mod.rs          finding the game, and putting the rest together
+    docs.rs         its JSON description of itself, into a Catalogue
+    pack.rs         files in its containers
+    texture.rs      pixels in a texture
+    testing.rs      a tiny handwritten game, for tests
   model/            no Rune, no I/O
     mod.rs          Plan, entities, IDs
     edit.rs         Edit, Changes, Plan::apply
     balance.rs      missing, excess, machine counts
+    catalogue.rs    what the game contains, and the edits that bring a plan into line with it
     power.rs        clock speeds, power, statistics
     query.rs        sorting, grouping, alternates, local parts, recipes making or using a part, row icons
     format.rs       power and quantity text, parsing typed numbers
@@ -81,7 +88,7 @@ pub enum Edit {
     AddInput(FacilityId, TransferId), AddOutput(FacilityId, TransferId),
     AddIngredient(RecipeId, ItemId), AddProduct(RecipeId, ItemId),
     AddAlternate { of: RecipeId, id: RecipeId, product: ItemId },
-    Part(PartId, PartEdit),             // Name, Category, Icon
+    Part(PartId, PartEdit),             // Name, Category, Icon, GameId
     Machine(MachineId, MachineEdit),
     Recipe(RecipeId, RecipeEdit),
     Item(RecipeId, ItemId, ItemEdit),
@@ -127,6 +134,8 @@ struct App {
     focused_grid: Option<String>,            // whose header shows that it has focus
     confirming_delete: bool,
     icon_error: Option<(Record, String)>,    // why a chosen file didn't become an icon
+    import: Import,                          // how an import from the game is going, or went
+    game: Option<PathBuf>,                   // where the game is. Kept in Prefs
     collapsed: BTreeSet<(Tab, String)>,      // kept in Rune's Prefs, not the plan
     icons: Icons,
     saver: Saver,                            // Saver::none() in headless runs and tests
@@ -138,7 +147,7 @@ struct App {
 
 The selection is part of the page, so going somewhere is one assignment, and going back is another. A tab goes to its page with `None`.
 
-Every edit goes through one method, `App::edit(Edit)`, which applies it, hands the changes to the saver, and deselects anything it deleted. Every change of page goes through `App::go(Page)`, which first commits the draft, then closes the menu and resets the delete prompt. Deselecting something deleted replaces the page and adds no history.
+Every edit goes through one method, `App::edit_all(edits)`, or `App::edit(Edit)` for a single one, which applies them, hands the changes to the saver, and deselects anything it deleted. Every change of page goes through `App::go(Page)`, which first commits the draft, then closes the menu and resets the delete prompt. Deselecting something deleted replaces the page and adds no history.
 
 `App::finish` is where every quit ends: it commits the draft, flushes the saver and writes the settings. The app must still work afterwards: Windows runs `on_quit` before a shutdown that can be cancelled.
 
@@ -160,7 +169,7 @@ This is why no page needs a form object that could disagree with the plan.
 
 SQLite was chosen over a single JSON file for three reasons. Its transactions make saves safe without hand-written file replacement. Icons can live beside everything else. And the schema and save code are what a future server would need.
 
-`src/schema.sql` is the schema and `src/store.rs` the code. `docs/reference/` keeps the spike they came from, which demonstrated the behaviour marked *(tried)*.
+`src/schema.sql` is the first schema, `src/schema-2.sql` adds the game IDs, and `src/store.rs` is the code. `docs/reference/` keeps the spike they came from, which demonstrated the behaviour marked *(tried)*.
 
 ```rust
 pub fn load(path: &Path) -> Result<Plan, LoadError>;  // LoadError displays the reason
@@ -233,10 +242,50 @@ browser ─┘
 
 What we do now to allow for this is already described above: unique IDs, edits as plain data, `Changes`, and a model and store without Rune. **Build nothing more for it:** no server, no API types, no serialisation, no storage trait with a single implementation, no accounts.
 
-## Game data import (deferred)
+## Game data import
 
-The game installs a description of its parts, recipes and machines under `CommunityResources/Docs` in its folder ([wiki](https://satisfactory.wiki.gg/wiki/Docs.json)). What we know is second-hand: the file is JSON per language, reportedly UTF-16 with a byte order mark, recipes give a duration in seconds (so rate = amount × 60 / duration), and it has no explicit licence. Read it from the user's own installation and don't commit a copy.
+`Import`, on the Recipes, Parts and Machines pages, reads an installed copy of the game and brings the plan into line with it.
 
-The import must work on any system from a file the user picks, so that it can be built and tested on a Mac with a file copied from the Windows machine. Finding the game's folder automatically is an optional extra on top. Automated tests should use a small handwritten sample in the same format.
+```
+folder ──► game::read ──► Catalogue ──► Catalogue::edits ──► App::edit_all ──► one save
+           (background)                 (the plan, new IDs)
+```
 
-When it is built, it should be a module that turns that file into `Edit`s. Matching on re-import will need a game identifier on parts, machines and recipes, which a migration can add then. Icons will probably need another source.
+`game::read` accepts the game's folder or any folder inside it. The dialog starts at the last folder used, or else at `game::find`'s guess, which is made at startup. Finding the game under Steam's or Epic's usual folders on Windows is unverified.
+
+The formats below were worked out from version 1.2.5.3 *(tried: every icon was extracted and looked at)*.
+
+### Names and numbers
+
+`CommunityResources/Docs/en-US.json` is UTF-16 with a byte order mark. The other languages have the same facts, and any JSON file there will do if that one is missing. It has no explicit licence. The copy of `en-AU.json` in `data/` is identical to `en-US.json`, and a test reads it. Because of that, choosing `data/` in the app imports everything but the icons.
+
+| In the plan | From |
+| --- | --- |
+| Recipes | Every `FGRecipe` made in a machine. Rate = amount × 60 / duration, and fluids are in litres, so divided by 1000. "Alternate: " is dropped from names, and alternates come after everything else so that `<` and `>` start from the standard recipe |
+| Extraction | One recipe per miner, pump or extractor and resource, at the rate for a **normal** node |
+| Generators | One recipe per fuel: power × 60 / the fuel's energy, plus water and waste. Power is negative |
+| Geothermal generator, resource well pressurizer | A recipe without items, so that they can be put in a facility for their power |
+| AWESOME Sink | A machine without recipes, because it takes anything |
+| Parts | Whatever those recipes use. Categories are ours: Raw Resources, Fluids, Project Parts, Equipment, FICSMAS, and Standard Parts for the rest |
+
+The particle accelerator, converter and quantum encoder use different power for each recipe, and it swings while they run. A machine here has one number, so it gets the middle of the range that the game gives for the machine. For a particular recipe that can be wrong by half or more.
+
+### Icons
+
+The docs give each texture's path. `/Game/X` is `FactoryGame/Content/X.uasset` in the containers in `FactoryGame/Content/Paks`. They are in the `.utoc` and `.ucas` pair. The `.pak` beside them has none of the icons.
+
+- `game/pack.rs` reads the containers: the `.utoc` is an index with paths, and the `.ucas` holds 64 KiB blocks compressed with Oodle. They are not encrypted. An unknown version is refused rather than guessed at.
+- `game/texture.rs` finds the pixels in an asset. It recognises the layout around the pixel format's name instead of parsing the properties before it, so it doesn't need the game's `.usmap`. All the icons are BC3 (DXT5) or plain BGRA. The pixels are at the start of the `.ubulk` file, or for a few textures inside the `.uasset`.
+- `oozextract` decompresses Oodle without Epic's library. It says it is MIT, but it is a port of [ooz](https://github.com/powzix/ooz), whose source is under the GPL, version 3. **Settle that before giving the app to anyone else.** The icons are Coffee Stain's too: they go in the user's database and never in this repository.
+
+If the containers can't be read, the import goes ahead without icons and says why.
+
+### Importing again
+
+Parts, machines and recipes have a `game_id`, the game's class name, or `machine/part` for the recipes we make up. An import looks for that first, and then for something entered by hand with the same name.
+
+- The user's: names, plurals, categories, and icons once there is one.
+- The game's: power, special outputs, and recipes' machines and items. **These are overwritten**, so a customised recipe should be made with Create Alternate, whose copy has no `game_id`.
+- Nothing is deleted, except items that a recipe no longer has.
+
+After an update to the game, run `cargo test --release -- --ignored the_installed_game`, which reads the installed copy and fails if any icon is missing. Set `SATISFACTORY` to its folder if it isn't found, and `ALIGNAK_ICONS` to an existing folder to get the pictures.

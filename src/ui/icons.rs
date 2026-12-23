@@ -109,7 +109,7 @@ fn read(path: &Path) -> Result<Png, String> {
 }
 
 /// Any picture Rune can decode, as a PNG that fits an icon. Small ones stay as they are.
-fn shrink(picture: &[u8]) -> Result<Vec<u8>, ImageError> {
+pub fn shrink(picture: &[u8]) -> Result<Vec<u8>, ImageError> {
     let (width, height, pixels) =
         rune::raster_rgba_contain(picture, ICON_SIDE, ICON_SIDE, ImageLimits::new())?;
     rune::encode_png_rgba8(width, height, &pixels)

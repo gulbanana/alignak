@@ -8,7 +8,7 @@ pub mod theme;
 pub mod widgets;
 
 #[cfg(test)]
-mod testing;
+pub mod testing;
 #[cfg(test)]
 mod tests;
 

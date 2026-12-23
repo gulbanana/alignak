@@ -4,6 +4,7 @@
 mod app;
 #[allow(dead_code)] // Scenes use some fixtures and tests use the rest.
 mod fixtures;
+mod game;
 mod model;
 mod store;
 mod ui;
@@ -12,7 +13,7 @@ use rune::dirs::AppDirs;
 use rune::prefs::Prefs;
 use rune::{AppSpec, WindowPlacement};
 
-use app::{App, LoadFailure, NAME, Page, Tab};
+use app::{App, Import, LoadFailure, NAME, Page, Tab};
 use fixtures::byproduct::MAKE_PLASTIC;
 use fixtures::generator::{COAL_GENERATOR, POWER_PLANT};
 use fixtures::half_filled::WORKSHOP;
@@ -82,6 +83,20 @@ const SCENES: &[Scene] = &[
         app.go(Page::Facilities(Some(FRAME_WORKS)));
         app.save_error = Some("the disk is full".into());
     }),
+    ("import-empty", |app| {
+        app.plan = model::Plan::default();
+        app.go(Page::Recipes(None));
+    }),
+    ("import-done", |app| {
+        app.go(Page::Parts(Some(IRON_PLATE)));
+        let message = "Added or updated 168 parts, 24 machines and 345 recipes.";
+        app.import = Import::Done(message.into());
+    }),
+    ("import-failed", |app| {
+        app.go(Page::Machines(None));
+        let reason = "That isn't Satisfactory's folder: it has no CommunityResources/Docs in it.";
+        app.import = Import::Failed(reason.into());
+    }),
     ("load-failure", |app| {
         app.load_failure = Some(LoadFailure {
             path: "/Users/pioneer/Library/Application Support/alignak/alignak.db".into(),
@@ -131,6 +146,8 @@ fn main() {
     match store::load(&path) {
         Ok(plan) => {
             let mut app = App::new(plan, prefs);
+            // Now, because the UI thread shouldn't wait for the disk later.
+            app.game = app.game.filter(|game| game.is_dir()).or_else(game::find);
             let window = window(app.saved_placement());
             let handle = window.handle();
             app.saver = Saver::new(&path, move |result| {

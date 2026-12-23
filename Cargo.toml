@@ -5,9 +5,12 @@ edition = "2024"
 
 # Every Rune line must name the same commit. See docs/rune.md before changing it.
 [dependencies]
+bcdec_rs = "0.2"
+oozextract = "=0.5.8"
 rune = { git = "https://github.com/anomalyco/rune", rev = "7ee62db4ecedbcb62578929f35c9ead219e7549e", features = ["native-file-dialog"] }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "7ee62db4ecedbcb62578929f35c9ead219e7549e", default-features = false }
 rusqlite = { version = "0.44", features = ["bundled"] }
+serde_json = "1"
 uuid = { version = "1.30", features = ["v7"] }
 
 [build-dependencies]

@@ -41,7 +41,7 @@ The user-facing functionality is a faithful port. The code is not: don't transli
 | Desktop first, with Akycha's narrow layout kept working by resizing the window | Agreed |
 | Storage in one SQLite database, written in the background | Agreed. Chosen over a JSON file |
 | UUIDv7 for every ID | Agreed |
-| Importing recipes from the game's own data | Wanted, but deferred. The game isn't installed on the development Mac, but the import only needs one file, which can be copied from the Windows machine. Until then use fixture data, and keep everything editable by hand |
+| Importing parts, machines and recipes, with icons, from an installed copy of the game | Built. `docs/architecture.md` describes the game's file formats and what an import overwrites. Everything stays editable by hand |
 | Phone or browser access | Not now. It would go through a server holding the canonical data. `docs/architecture.md` lists the few things done now to allow for it; build nothing more |
 | Akycha's web-style pages, links, and back and forward | Kept for the port. A more desktop-native UI may follow; see the end of `docs/port-plan.md` |
 | Login | Dropped. It only protected a public website |
@@ -53,6 +53,7 @@ cargo run --release                            # open the app; debug builds draw
 cargo test
 cargo clippy --all-targets
 cargo run -- --list-scenes                     # headless, debug builds only
+cargo test --release -- --ignored              # reads the real game, if it is on this computer
 cargo run -- --scene facilities --settle --size 1180x860 --snap target/facilities.png
 ```
 
@@ -66,5 +67,5 @@ Version control is Jujutsu: use `jj`, not `git`.
 - Change the plan only through `Plan::apply(Edit)`, and report every affected record in the `Changes` it returns.
 - Database and file access for the plan happens only in `src/store.rs`, which may not import `rune`, and never on the UI thread once the app has started.
 - Never use `INSERT OR REPLACE`: it deletes child rows.
-- Headless runs and tests must never read or write the user's real plan.
+- Headless runs and tests must never read or write the user's real plan. Release builds ignore the headless flags and open the real app on it.
 - Never write to a database that failed to load, or show an empty plan in its place.

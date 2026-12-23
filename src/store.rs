@@ -26,7 +26,7 @@ const APPLICATION_ID: i32 = 0x416c_676b;
 /// The nth script takes a database from `user_version` n to n + 1. Only ever add to the end.
 ///
 /// Foreign keys are on, so dropping a table to rebuild it would cascade.
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("schema-2.sql")];
 
 const AUGMENTERS: &str = "augmenters";
 
@@ -139,6 +139,7 @@ fn read(db: &Connection) -> rusqlite::Result<Plan> {
             name: row.get("name")?,
             category: row.get("category")?,
             icon: row.get("icon")?,
+            game_id: row.get("game_id")?,
         };
         plan.parts.insert(row.get("id")?, part);
         Ok(())
@@ -150,6 +151,7 @@ fn read(db: &Connection) -> rusqlite::Result<Plan> {
             icon: row.get("icon")?,
             megawatts: row.get("megawatts")?,
             special_output: row.get("special_output")?,
+            game_id: row.get("game_id")?,
         };
         plan.machines.insert(row.get("id")?, machine);
         Ok(())
@@ -172,6 +174,7 @@ fn read(db: &Connection) -> rusqlite::Result<Plan> {
             name: row.get("name")?,
             machine: row.get("machine_id")?,
             items: items.remove(&id).unwrap_or_default(),
+            game_id: row.get("game_id")?,
         };
         plan.recipes.insert(id, recipe);
         Ok(())
@@ -259,6 +262,7 @@ fn write_record(db: &Connection, plan: &Plan, record: Record) -> rusqlite::Resul
                     ("name", &part.name),
                     ("category", &part.category),
                     ("icon", &part.icon.as_deref()),
+                    ("game_id", &part.game_id),
                 ],
             ),
             None => delete(db, "part", &id),
@@ -274,6 +278,7 @@ fn write_record(db: &Connection, plan: &Plan, record: Record) -> rusqlite::Resul
                     ("icon", &machine.icon.as_deref()),
                     ("megawatts", &machine.megawatts),
                     ("special_output", &machine.special_output),
+                    ("game_id", &machine.game_id),
                 ],
             ),
             None => delete(db, "machine", &id),
@@ -283,7 +288,11 @@ fn write_record(db: &Connection, plan: &Plan, record: Record) -> rusqlite::Resul
                 db,
                 "recipe",
                 &id,
-                &[("name", &recipe.name), ("machine_id", &recipe.machine)],
+                &[
+                    ("name", &recipe.name),
+                    ("machine_id", &recipe.machine),
+                    ("game_id", &recipe.game_id),
+                ],
             ),
             None => delete(db, "recipe", &id),
         },
@@ -791,6 +800,29 @@ mod tests {
             folder.tamper(sql);
             assert_eq!(folder.refused(), "the file isn't an Alignak plan");
         }
+    }
+
+    #[test]
+    fn a_plan_from_before_game_ids_is_brought_up_to_date() {
+        let folder = Folder::new();
+        let db = Connection::open(folder.db()).unwrap();
+        db.execute_batch(MIGRATIONS[0]).unwrap();
+        db.pragma_update(None, "application_id", APPLICATION_ID)
+            .unwrap();
+        let id = Uuid::from_u128(1).to_string();
+        let sql = "INSERT INTO part (id, name, category) VALUES (?, 'Wire', 'Wires')";
+        db.execute(sql, [&id]).unwrap();
+        db.pragma_update(None, "user_version", 1).unwrap();
+        db.close().unwrap();
+
+        let mut plan = load(&folder.db()).unwrap();
+        let id = PartId(Uuid::from_u128(1));
+        assert_eq!(plan.parts[&id].name, "Wire");
+        assert_eq!(plan.parts[&id].game_id, None);
+        let edit = Edit::Part(id, PartEdit::GameId("Desc_Wire_C".into()));
+        let changes = plan.apply(edit).unwrap();
+        write(&folder.db(), &plan, &changes).unwrap();
+        assert_eq!(load(&folder.db()).unwrap(), plan);
     }
 
     #[test]
