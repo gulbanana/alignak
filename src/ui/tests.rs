@@ -122,7 +122,7 @@ fn tabs_fit_beside_the_buttons_of_the_window() {
     // Reaching as far as the buttons of a Mac window, or not drawn over the app.
     for buttons in [73.0, 0.0] {
         for width in [
-            360.0, 430.0, 600.0, 800.0, 885.0, 900.0, 1180.0, 1300.0, 2000.0,
+            360.0, 430.0, 600.0, 620.0, 700.0, 702.0, 1180.0, 1300.0, 2000.0,
         ] {
             let mut window = Window::open((width, 480.0), Page::Facilities(None));
             window.0.set_titlebar_inset(buttons);

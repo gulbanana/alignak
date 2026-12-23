@@ -6,16 +6,23 @@ use rune::color::hex;
 use rune::{Color, El, TextStyle, text};
 use rune_kit::{Kit, PaletteSeed, PopoverMetrics, PopupRowMetrics, Radius};
 
-/// Text sizes: the body, list headers and buttons, and tabs, statistics and large rows.
+/// Text sizes: the body, list headers, and statistics and large rows. Tabs and buttons have styles
+/// of their own, [`TAB_TITLE`] and [`BUTTON`].
 pub const BODY: f32 = 16.0;
 pub const HEADING: f32 = 20.0;
 pub const LARGE: f32 = 24.0;
+
+/// What can be clicked is in semibold capitals, drawn by [`capitals`]. They need some space between
+/// them.
+pub const TAB_TITLE: TextStyle = TextStyle::new(12.0, 600.0).tracking(0.8);
+pub const BUTTON: TextStyle = TextStyle::new(14.0, 600.0).tracking(0.9);
 
 /// Heights.
 pub const FIELD: f32 = 32.0;
 pub const GRID_HEADER: f32 = 24.0;
 pub const LIST_HEADER: f32 = 30.0;
-pub const TAB_BAR: f32 = 40.0;
+/// The same as a Mac's title bar, which is as far down as macOS lets a tab drag the window.
+pub const TAB_BAR: f32 = 32.0;
 
 /// Between the panel's edge and its contents, and between the list and the detail.
 pub const PADDING: f32 = 16.0;
@@ -91,8 +98,17 @@ pub fn style(size: f32) -> TextStyle {
 
 /// One line of text, cut short with an ellipsis where it doesn't fit.
 pub fn words(content: &str, size: f32, colour: Color) -> El {
+    line(content, style(size), colour)
+}
+
+/// The title of a tab or button.
+pub fn capitals(content: &str, style: TextStyle, colour: Color) -> El {
+    line(&content.to_uppercase(), style, colour)
+}
+
+fn line(content: &str, style: TextStyle, colour: Color) -> El {
     text(content)
-        .font(style(size))
+        .font(style)
         .color(colour)
         .truncate()
         .min_w(0.0)

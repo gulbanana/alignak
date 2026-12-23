@@ -5,7 +5,9 @@ use rune_kit::ScrollBar;
 
 use super::Ui;
 use super::assets::Asset;
-use super::theme::{BODY, HEADING, LARGE, LIST_HEADER, PADDING, TAB_BAR, style, theme, words};
+use super::theme::{
+    BODY, HEADING, LARGE, LIST_HEADER, PADDING, TAB_BAR, TAB_TITLE, capitals, style, theme, words,
+};
 use super::widgets::{Glyph, button, disabled_button, glyph};
 use super::{facilities, gallery, machines, parts, recipes, statistics};
 use crate::app::{App, Import, LoadFailure, NAME, Page, Tab};
@@ -14,8 +16,8 @@ use crate::model::query::Group;
 /// The widest the content gets, however large the window. Backgrounds go on to the edges.
 const MAX_WIDTH: f32 = 1080.0;
 /// Room for every tab with its title. With less, they are only icons.
-const TITLED_TABS: f32 = 810.0;
-const TAB_ICON: f32 = 32.0;
+const TITLED_TABS: f32 = 620.0;
+const TAB_ICON: f32 = 20.0;
 /// Between a Mac window's buttons and the first tab.
 const BUTTONS_GAP: f32 = 8.0;
 
@@ -96,13 +98,7 @@ fn tab_bar(ui: &Ui, width: f32, buttons: f32) -> El {
         0.0
     };
     let left = ((width - MAX_WIDTH) / 2.0).max(clear);
-    let room = width - left;
-    let titled = !ui.narrow && room >= TITLED_TABS;
-    let padding = if titled {
-        PADDING
-    } else {
-        ((room / Tab::ALL.len() as f32 - TAB_ICON) / 2.0).clamp(0.0, PADDING)
-    };
+    let titled = !ui.narrow && width - left >= TITLED_TABS;
     let tabs = Tab::ALL.into_iter().map(|tab| {
         let active = ui.app.page().tab() == tab;
         let picture = match tab {
@@ -119,8 +115,8 @@ fn tab_bar(ui: &Ui, width: f32, buttons: f32) -> El {
             .checked(active)
             .on_press(move |app: &mut App, tx: &mut Tx| app.press_tab(tab, tx))
             .h_full()
-            .px(padding)
-            .gap(4.0)
+            .px(PADDING)
+            .gap(6.0)
             .center_y()
             .hover_fill(theme.content)
             .press_fill(theme.raised)
@@ -131,7 +127,7 @@ fn tab_bar(ui: &Ui, width: f32, buttons: f32) -> El {
             button
         };
         if titled {
-            button.child(words(tab.title(), LARGE, theme.text))
+            button.child(capitals(tab.title(), TAB_TITLE, theme.text))
         } else {
             button
         }

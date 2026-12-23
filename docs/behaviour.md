@@ -21,7 +21,7 @@ Any reference can be empty: a recipe without a machine, an item without a part, 
 | text-sub | `#BFBFBF` | Costs, notes, unselected arrow |
 | good, bad | `#008000`, `#FF0000` | Generation and consumption in Statistics |
 
-Square corners throughout. Text is 16 points, 24 in tabs, statistics and part or machine rows, 20 in list headers and large buttons. Fields and rows are 32 high, grid headers 24, list headers 30, the tab bar 40. Panel padding and the gap between panes are 16. Icons inside 32-point fields are 24.
+Square corners throughout. Text is 16 points, 24 in statistics and part or machine rows, 20 in list headers. What can be clicked is in semibold capitals: 12 points in tabs, spaced 0.8 apart, and 14 in large buttons, spaced 0.9. The symbols on small buttons are as heavy, with strokes of 2. Fields and rows are 32 high, grid headers 24, list headers 30, the tab bar 32. Panel padding and the gap between panes are 16. Icons inside 32-point fields are 24, and in tabs 20.
 
 `docs/reference/facilities-wide.png` shows the result. Where an image and this document disagree, this document wins.
 
@@ -40,7 +40,7 @@ Akycha has one breakpoint: width at most 768 **and** at least as tall as it is w
 
 | | Wide | Narrow |
 | --- | --- | --- |
-| Tabs | Icon and title, or icon only if they don't all fit | Icon only, closer together if they don't all fit |
+| Tabs | Icon and title, or icon only if they don't all fit | Icon only |
 | List and detail | Side by side, 1 : 2 | Stacked, **detail above the list** |
 | Nothing selected | List fills the width | The same |
 
@@ -204,6 +204,7 @@ Facility power is the sum of its processes.
 | Every kind of machine is a column in one row, however many there are | The columns wrap onto more lines | They would overflow a narrow window |
 | The panel stops at 1080 wide, with the page colour on either side | Its background fills the window; only its contents stop at 1080 | It looked like a drawing fault in a desktop window |
 | Tabs are above the page, always in line with it | On a Mac they are in the title bar, moved right when the window's buttons are in the way | It saves a title bar |
+| The tab bar is 40 high, with titles in the 24-point text, and buttons have 20-point text | The bar is 32 high, and both have smaller text in semibold capitals | It suits a desktop better, and 32 is the height of a Mac's title bar, below which a tab wouldn't drag the window |
 | Everything is typed in by hand | Parts, machines and recipes can be imported from the game | It is hundreds of records |
 
 Known and left alone: amplification is all or nothing, though the game [boosts output by 25% to 100%](https://satisfactory.wiki.gg/wiki/Production_Amplifier) depending on how many slots are filled.

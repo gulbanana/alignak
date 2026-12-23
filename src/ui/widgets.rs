@@ -13,7 +13,8 @@ use super::assets::Asset;
 use super::icons::ICON_SIDE;
 use super::layout::alert;
 use super::theme::{
-    BLOCK_GAP, BODY, CELL_GAP, FIELD, FIELD_ICON, GRID_HEADER, HEADING, INSET, theme, words,
+    BLOCK_GAP, BODY, BUTTON, CELL_GAP, FIELD, FIELD_ICON, GRID_HEADER, INSET, capitals, theme,
+    words,
 };
 use crate::app::App;
 use crate::model::edit::{Edit, Record};
@@ -55,7 +56,8 @@ pub fn glyph(glyph: Glyph, side: f32, colour: Color) -> El {
     };
     let shape = Shape::new().view_box(view, view);
     canvas(if stroked {
-        shape.stroke_svg(path, 1.5, LineCap::Butt, colour)
+        // As heavy as the capitals on other buttons.
+        shape.stroke_svg(path, 2.0, LineCap::Butt, colour)
     } else {
         shape.fill_svg(path, colour)
     })
@@ -69,7 +71,7 @@ pub fn button(key: &str, label: &str, on_press: impl Fn(&mut App, &mut Tx) + 'st
     pressable(key, label, on_press)
         .h(FIELD)
         .px(INSET)
-        .child(words(label, HEADING, theme.text))
+        .child(capitals(label, BUTTON, theme.text))
 }
 
 /// A large button that can't be used at present.
@@ -84,7 +86,7 @@ pub fn disabled_button(key: &str, label: &str) -> El {
         .px(INSET)
         .center_y()
         .border(1.0, theme.primary)
-        .child(words(label, HEADING, theme.raised))
+        .child(capitals(label, BUTTON, theme.raised))
 }
 
 /// A small button with a symbol, such as `+`, `-`, `<` and `>`.
@@ -378,7 +380,7 @@ impl Ui<'_> {
                     tx.focus("delete-cancel", tx.focus_visible());
                 }));
         }
-        bar.child(words("Really?", HEADING, theme().text))
+        bar.child(words("Really?", BODY, theme().text))
             .child(button("delete-confirm", "Delete", move |app, _| {
                 app.edit(Edit::Delete(record))
             }))
